@@ -1800,17 +1800,26 @@ function handleVRKeyPoke(handWorldPos, handObj) {
   }
 }
 
+// Track button edge states to prevent per-frame spam
+let vrOnGround = false;
+let prevJumpBtn = false;
+let prevPickBtn = false;
+let prevResetBtn = false;
+let coyoteTimer = 0;
+
 function moveVR(dt) {
   rig.updateMatrixWorld(true);
   const pwr = getActivePowerType();
   const grabRad = pwr === 'magnet' ? BASE_RAD * 1.55 : BASE_RAD;
   const speedMult = pwr === 'speed' ? 1.45 : 1.0;
-  const jumpMult = pwr === 'jump' ? 1.38 : 1.0;
+  const jumpVel = 9.2 * (pwr === 'jump' ? 1.32 : 1.0);
   const gravMult = pwr === 'feather' ? 0.42 : pwr === 'jump' ? 0.72 : 1.0;
   const maxFall = pwr === 'feather' ? 4.2 : 18.0;
 
-  // Comfort Snap Turning on right thumbstick
+  const lPad = leftHandObj.pad;
   const rPad = rightHandObj.pad;
+
+  // Comfort Snap Turning on right thumbstick
   if (rPad && rPad.axes && rPad.axes.length >= 4) {
     const tx = rPad.axes[2];
     if (Math.abs(tx) > 0.65 && !snapTurnLock) {
@@ -1827,8 +1836,45 @@ function moveVR(dt) {
     }
   }
 
+  // Edge-triggered VR buttons: Left X/Y (4/5) toggles Ice Picks, Right B (5) resets to checkpoint
+  const pickPressed = Boolean(lPad?.buttons?.[4]?.pressed || lPad?.buttons?.[5]?.pressed);
+  if (pickPressed && !prevPickBtn) setIcePicks(!icePicksEquipped);
+  prevPickBtn = pickPressed;
+
+  const resetPressed = Boolean(rPad?.buttons?.[5]?.pressed);
+  if (resetPressed && !prevResetBtn) resetToCheckpoint(false);
+  prevResetBtn = resetPressed;
+
   const headPos = camera.getWorldPosition(V());
-  const deltaMove = V();
+  const headFwd = camera.getWorldDirection(V());
+  headFwd.y = 0;
+  if (headFwd.lengthSq() > 0.0001) headFwd.normalize();
+  const headRight = V().crossVectors(headFwd, V(0, 1, 0)).normalize();
+
+  // Left-thumbstick walking on normal mountain terrain
+  const wish = V();
+  if (lPad && lPad.axes && lPad.axes.length >= 4) {
+    const sx = Math.abs(lPad.axes[2]) > 0.14 ? lPad.axes[2] : 0;
+    const sy = Math.abs(lPad.axes[3]) > 0.14 ? lPad.axes[3] : 0;
+    wish.addScaledVector(headFwd, -sy).addScaledVector(headRight, sx);
+    if (wish.lengthSq() > 1) wish.normalize();
+    wish.multiplyScalar(6.2 * speedMult);
+  }
+  vel.x += (wish.x - vel.x) * Math.min(1, dt * 10);
+  vel.z += (wish.z - vel.z) * Math.min(1, dt * 10);
+
+  // Right-A button (button 4) JUMP with coyote time!
+  const jumpPressed = Boolean(rPad?.buttons?.[4]?.pressed);
+  if (jumpPressed && !prevJumpBtn && (vrOnGround || coyoteTimer > 0)) {
+    vel.y = jumpVel;
+    vrOnGround = false;
+    coyoteTimer = 0;
+    sfx.grab('rock', 0.45);
+  }
+  prevJumpBtn = jumpPressed;
+
+  // Ice-Pick climbing on steep vertical ice walls ONLY
+  const pickDelta = V();
   let anchoredCount = 0;
 
   for (const h of hands) {
@@ -1838,7 +1884,6 @@ function moveVR(dt) {
     handleVRKeyPoke(target, h);
 
     const hit = sweptContact(h.prevTarget.lengthSq() > 0 ? h.prevTarget : target, target, grabRad);
-    // Walk & jump only on normal mountain! Only steep ice walls can be climbed — AND ONLY with Ice Picks!
     const canClimbHit = hit && hit.steepIce && icePicksEquipped;
     if (hit && hit.steepIce && !icePicksEquipped && performance.now() > pickHintCd) {
       pickHintCd = performance.now() + 3000;
@@ -1851,7 +1896,7 @@ function moveVR(dt) {
         sfx.icePick();
         h.pad?.hapticActuators?.[0]?.pulse(0.55, 35);
       }
-      deltaMove.add(h.anchor.clone().sub(target));
+      pickDelta.add(h.anchor.clone().sub(target));
       anchoredCount++;
     } else {
       h.anchor = null;
@@ -1867,39 +1912,41 @@ function moveVR(dt) {
   }
 
   if (anchoredCount > 0) {
-    deltaMove.divideScalar(anchoredCount);
-    const instantVel = deltaMove.clone().divideScalar(dt);
-    instantVel.x *= speedMult;
-    instantVel.z *= speedMult;
-    if (instantVel.y > 0) instantVel.y *= jumpMult;
-    vel.lerp(instantVel, 0.4).clampLength(0, 9.2 * speedMult);
+    pickDelta.divideScalar(anchoredCount);
+    const instantVel = pickDelta.clone().divideScalar(dt);
+    vel.lerp(instantVel, 0.45).clampLength(0, 9.2 * speedMult);
+    rig.position.add(pickDelta);
   } else {
     vel.y -= 9.8 * gravMult * dt;
     if (vel.y < -maxFall) vel.y = -maxFall;
-    vel.clampLength(0, 20);
-    deltaMove.copy(vel).multiplyScalar(dt);
+    rig.position.addScaledVector(vel, dt);
   }
 
-  rig.position.add(deltaMove);
-
-  // Head & Body anti-clip resolution
-  for (const [drop, r] of [[0, 0.19], [0.46, 0.22]]) {
-    const p = headPos.clone().add(deltaMove);
-    p.y -= drop;
+  // Smooth Feet, Chest & Head collision resolve (uses LIVE rig.position each step — no double-push jitter!)
+  const wasGrounded = vrOnGround;
+  vrOnGround = false;
+  const footOffsets = [
+    [rig.position.y + 0.28, 0.28], // Feet sphere resting cleanly on ground
+    [rig.position.y + 0.85, 0.24], // Torso/chest
+    [rig.position.y + 1.48, 0.20]  // Head
+  ];
+  for (const [py, r] of footOffsets) {
+    const p = V(rig.position.x, py, rig.position.z);
     const hit = contact(p, r);
     if (hit) {
       const push = hit.point.sub(p);
       rig.position.add(push);
       const norm = push.clone().normalize();
+      if (norm.y > 0.55) {
+        vrOnGround = true;
+        coyoteTimer = 0.14;
+      }
       const into = vel.dot(norm);
       if (into < 0) vel.addScaledVector(norm, -into);
     }
   }
-
-  // Right A button (button 4) resets to checkpoint
-  if (rPad?.buttons?.[4]?.pressed) {
-    resetToCheckpoint(false);
-  }
+  if (!vrOnGround && wasGrounded) coyoteTimer = 0.14;
+  if (coyoteTimer > 0) coyoteTimer -= dt;
 }
 
 function moveDesktop(dt) {
@@ -1920,14 +1967,15 @@ function moveDesktop(dt) {
   if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) wish.sub(fwd);
   if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) wish.add(right);
   if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) wish.sub(right);
-  if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(6.4 * speedMult);
+  if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(6.6 * speedMult);
 
-  vel.x += (wish.x - vel.x) * Math.min(1, dt * 10);
-  vel.z += (wish.z - vel.z) * Math.min(1, dt * 10);
+  vel.x += (wish.x - vel.x) * Math.min(1, dt * 12);
+  vel.z += (wish.z - vel.z) * Math.min(1, dt * 12);
 
-  if (keysDown.has('Space') && desktopOnGround) {
+  if (keysDown.has('Space') && (desktopOnGround || coyoteTimer > 0)) {
     vel.y = jumpVel;
     desktopOnGround = false;
+    coyoteTimer = 0;
     sfx.grab('rock', 0.45);
   }
   vel.y -= 18.5 * gravMult * dt;
@@ -1936,7 +1984,7 @@ function moveDesktop(dt) {
   // PC Explore Ice-Pick climbing on steep vertical ice walls!
   if (icePicksEquipped) {
     const probe = rig.position.clone().addScaledVector(fwd, 0.95);
-    const iceHit = contact(probe, 0.72);
+    const iceHit = contact(probe, 0.78);
     if (iceHit && iceHit.steepIce) {
       if (keysDown.has('KeyW') || keysDown.has('Space') || keysDown.has('ArrowUp')) {
         vel.y = 6.2 * speedMult;
@@ -1948,18 +1996,21 @@ function moveDesktop(dt) {
   }
 
   rig.position.addScaledVector(vel, dt);
+  const wasGrounded = desktopOnGround;
   desktopOnGround = false;
 
-  // Body collision resolve
-  for (const [drop, r] of [[0, 0.35], [0.95, 0.42]]) {
-    const p = rig.position.clone();
-    p.y -= drop;
+  // Clean Feet + Body collision resolve using live rig.position (fixes bounce/jitter!)
+  for (const [drop, r] of [[1.25, 0.45], [0.45, 0.36]]) {
+    const p = V(rig.position.x, rig.position.y - drop, rig.position.z);
     const hit = contact(p, r);
     if (hit) {
       const push = hit.point.sub(p);
       rig.position.add(push);
       const norm = push.clone().normalize();
-      if (norm.y > 0.55) desktopOnGround = true;
+      if (norm.y > 0.55) {
+        desktopOnGround = true;
+        coyoteTimer = 0.14;
+      }
       const into = vel.dot(norm);
       if (into < 0) vel.addScaledVector(norm, -into);
       if (hit.steepIce && !icePicksEquipped && performance.now() > pickHintCd) {
@@ -1968,6 +2019,8 @@ function moveDesktop(dt) {
       }
     }
   }
+  if (!desktopOnGround && wasGrounded) coyoteTimer = 0.14;
+  if (coyoteTimer > 0) coyoteTimer -= dt;
   // Hide local VR hand spheres in desktop explore mode
   hands.forEach(h => { h.mesh.group.visible = false; });
 }
