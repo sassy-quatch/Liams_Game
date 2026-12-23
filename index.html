@@ -1,0 +1,159 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Summit Scramble</title>
+<style>
+body{margin:0;overflow:hidden;font:18px system-ui,sans-serif}
+#ui{position:fixed;left:16px;top:16px;background:#fff;color:#182b3a;padding:16px;max-width:300px;border:3px solid #182b3a}
+button{font:inherit;padding:10px 18px;background:#ffcf33;border:3px solid #182b3a;cursor:pointer}
+</style>
+<div id="ui"><h2>Summit Scramble</h2><p>Push off the rock with your hands. Hold grip to hang on. Reach the flag.</p><button id="go">Enter VR</button><p id="msg"></p></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#8fd0f0');
+scene.fog = new THREE.Fog('#8fd0f0', 30, 90);
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, .05, 200);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight('#ffffff', '#56624a', .9));
+const sun = new THREE.DirectionalLight('#fff2d0', .6); sun.position.set(20,40,10); scene.add(sun);
+
+const boxes = [];
+function block(x,y,z,w,h,d,color){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshLambertMaterial({color}));
+  m.position.set(x,y,z); scene.add(m);
+  boxes.push(new THREE.Box3().setFromCenterAndSize(V(x,y,z), V(w,h,d)));
+}
+// Mountain: 14 terraces with boulders, snow near the top
+block(0,-.5,-14,80,1,80,'#5f9e4a');
+for(let i=0;i<14;i++){
+  const w = 24 - i*1.6, y = i*1.5 + .75;
+  block(0,y,-18,w,1.5,w, i>10 ? '#eef4f8' : i%2 ? '#8b7d6b' : '#7a6e60');
+  const a = i*2.1, r = w/2 + .15;
+  block(Math.sin(a)*r*.7, y, -18 + r, .9,.6,.7, '#a3937d');
+  block(Math.sin(a)*r, y+.3, -18 + Math.cos(a)*r, .8,.5,.8, '#a3937d');
+}
+block(0,22.5,-18,.15,3,.15,'#182b3a'); block(.7,23.5,-18,1.3,.8,.08,'#ff4d3d');
+
+function critter(color){
+  const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({color});
+  const part = (w,h,d,m=mat) => { const p = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m); g.add(p); return p; };
+  const head = part(.35,.3,.3), body = part(.4,.45,.25);
+  const goggles = new THREE.Mesh(new THREE.BoxGeometry(.3,.09,.05), new THREE.MeshLambertMaterial({color:'#182b3a'}));
+  goggles.position.set(0,.03,-.16); head.add(goggles);
+  const l = part(.14,.14,.16), r = part(.14,.14,.16);
+  scene.add(g); return {g,head,body,l,r};
+}
+
+// Player rig
+const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+const vel = V(), ARM = 1.3, RAD = .09;
+const hands = [0,1].map(i => {
+  const c = renderer.xr.getControllerGrip(i); rig.add(c);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(.13,.11,.16), new THREE.MeshLambertMaterial({color:'#ffcf33'}));
+  scene.add(mesh);
+  const h = {c, mesh, anchor:null, grip:false, pad:null};
+  const ctl = renderer.xr.getController(i); rig.add(ctl);
+  ctl.addEventListener('squeezestart', () => h.grip = true);
+  ctl.addEventListener('squeezeend', () => h.grip = false);
+  c.addEventListener('connected', e => h.pad = e.data.gamepad);
+  return h;
+});
+
+// Returns a surface point if a sphere at p overlaps any block
+function contact(p, r){
+  for(const b of boxes){
+    const q = b.clampPoint(p, V()), dist = q.distanceTo(p);
+    if(dist >= r) continue;
+    if(dist > 1e-4) return q.add(p.clone().sub(q).setLength(r));
+    let best, min = 1e9;
+    for(const k of ['x','y','z']) for(const [edge,s] of [[b.min[k],-1],[b.max[k],1]]){
+      const d = Math.abs(p[k]-edge);
+      if(d < min){ min = d; best = p.clone(); best[k] = edge + s*r; }
+    }
+    return best;
+  }
+  return null;
+}
+function reset(){ rig.position.set(0,0,0); vel.set(0,0,0); hands.forEach(h => h.anchor = null); }
+
+function move(dt){
+  rig.updateMatrixWorld(true);
+  const headPos = camera.getWorldPosition(V());
+  const move = V(); let n = 0;
+  for(const h of hands){
+    const target = h.c.getWorldPosition(V()).sub(headPos).multiplyScalar(ARM).add(headPos);
+    const hit = contact(target, RAD);
+    if(hit || (h.grip && h.anchor)){
+      if(!h.anchor){
+        h.anchor = hit; h.pad?.hapticActuators?.[0]?.pulse(.4,30);
+      }
+      move.add(h.anchor.clone().sub(target)); n++;
+    } else h.anchor = null;
+    h.mesh.position.copy(h.anchor || target);
+    h.c.getWorldQuaternion(h.mesh.quaternion);
+  }
+  if(n){
+    move.divideScalar(n);
+    vel.lerp(move.clone().divideScalar(dt), .35).clampLength(0,7);
+  } else {
+    vel.y -= 9.8*dt; vel.clampLength(0,15);
+    move.copy(vel).multiplyScalar(dt);
+  }
+  rig.position.add(move);
+  // keep head and body out of the rock
+  for(const [drop,r] of [[0,.18],[.45,.2]]){
+    const p = headPos.clone().add(move); p.y -= drop;
+    const out = contact(p, r);
+    if(out){
+      const push = out.sub(p); rig.position.add(push);
+      const norm = push.clone().normalize(), into = vel.dot(norm);
+      if(into < 0) vel.addScaledVector(norm, -into);
+    }
+  }
+  if(rig.position.y < -10 || hands[1].pad?.buttons[4]?.pressed) reset();
+}
+
+// Multiplayer
+const others = new Map(); let ws, last = 0;
+function connect(){
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onmessage = e => {
+    const d = JSON.parse(e.data); let o = others.get(d.id);
+    if(d.gone){ if(o){ scene.remove(o.g); others.delete(d.id); } return; }
+    if(!o) others.set(d.id, o = critter(`hsl(${d.id*67%360},70%,55%)`));
+    o.head.position.fromArray(d.h); o.body.position.fromArray(d.h).y -= .4;
+    o.l.position.fromArray(d.l); o.r.position.fromArray(d.r);
+  };
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+connect();
+
+const btn = document.getElementById('go'), msg = document.getElementById('msg');
+btn.onclick = async () => {
+  try {
+    const s = await navigator.xr.requestSession('immersive-vr', {requiredFeatures:['local-floor']});
+    reset(); await renderer.xr.setSession(s);
+    s.addEventListener('end', reset);
+  } catch { msg.textContent = 'VR did not start. Open this page over https in your headset browser.'; }
+};
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(t => {
+  const dt = Math.min(clock.getDelta(), .033);
+  if(renderer.xr.isPresenting){
+    if(dt > 0) move(dt);
+    if(ws.readyState === 1 && t - last > 66){
+      last = t;
+      const at = o => o.getWorldPosition(V()).toArray();
+      ws.send(JSON.stringify({h:at(camera), l:at(hands[0].mesh), r:at(hands[1].mesh)}));
+    }
+  } else {
+    camera.position.set(Math.sin(t/8000)*30, 18, -18 + Math.cos(t/8000)*30);
+    camera.lookAt(0,9,-18);
+  }
+  renderer.render(scene, camera);
+});
+renderer.xr.addEventListener('sessionstart', () => { camera.position.set(0,0,0); camera.rotation.set(0,0,0); });
+addEventListener('resize', () => { if(renderer.xr.isPresenting) return; camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+</script>
