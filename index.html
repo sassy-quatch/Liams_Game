@@ -1,159 +1,1980 @@
 <!doctype html>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Summit Scramble</title>
 <style>
-body{margin:0;overflow:hidden;font:18px system-ui,sans-serif}
-#ui{position:fixed;left:16px;top:16px;background:#fff;color:#182b3a;padding:16px;max-width:300px;border:3px solid #182b3a}
-button{font:inherit;padding:10px 18px;background:#ffcf33;border:3px solid #182b3a;cursor:pointer}
+  :root{
+    --bg:rgba(15,23,36,0.82);
+    --bg-solid:#0f1724;
+    --card:rgba(24,35,53,0.92);
+    --accent:#ffcf33;
+    --accent2:#34d399;
+    --text:#f1f5f9;
+    --muted:#94a3b8;
+    --border:rgba(148,163,184,0.28);
+    --danger:#f87171;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  body{overflow:hidden;font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f1724;color:var(--text);}
+  canvas{display:block;width:100vw;height:100vh;}
+
+  /* Top-left main HUD panel */
+  #hud{
+    position:fixed;left:14px;top:14px;z-index:10;
+    background:var(--bg);backdrop-filter:blur(10px);
+    border:1px solid var(--border);border-radius:14px;
+    padding:12px 14px;width:270px;box-shadow:0 12px 32px rgba(0,0,0,0.45);
+  }
+  #hud h1{font-size:18px;letter-spacing:0.3px;display:flex;align-items:center;gap:6px;margin-bottom:4px;}
+  #hud .sub{font-size:12px;color:var(--muted);margin-bottom:10px;}
+  .btn-row{display:flex;gap:8px;margin-bottom:8px;}
+  button{
+    font:600 13px/1 system-ui,sans-serif;
+    padding:9px 12px;border-radius:9px;border:1px solid var(--border);
+    background:rgba(255,255,255,0.08);color:var(--text);cursor:pointer;
+    transition:transform .08s ease,background .15s ease;
+  }
+  button:hover{background:rgba(255,255,255,0.16);}
+  button:active{transform:scale(0.96);}
+  button.primary{background:var(--accent);color:#111827;border-color:#eab308;flex:1;}
+  button.primary:hover{background:#fde047;}
+  button.secondary{background:#0284c7;color:#fff;border-color:#38bdf8;flex:1;}
+  button.secondary:hover{background:#0ea5e9;}
+
+  .stat-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:6px;
+    margin-top:8px;padding-top:8px;border-top:1px solid var(--border);
+    font-size:12px;
+  }
+  .stat{background:rgba(15,23,42,0.55);padding:5px 8px;border-radius:7px;}
+  .stat .k{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:0.5px;}
+  .stat .v{font-weight:700;font-size:13px;color:var(--text);}
+
+  #powerBar{
+    margin-top:8px;padding:6px 8px;border-radius:8px;
+    background:rgba(15,23,42,0.75);border:1px solid var(--border);
+    display:none;align-items:center;justify-content:space-between;font-size:12px;
+  }
+  #powerBar.active{display:flex;}
+  #powerFillWrap{flex:1;height:6px;background:rgba(255,255,255,0.14);border-radius:3px;margin:0 8px;overflow:hidden;}
+  #powerFill{height:100%;width:100%;background:var(--accent);transition:width .1s linear;}
+
+  #msg{font-size:12px;color:#fcd34d;margin-top:6px;min-height:14px;}
+
+  /* Top-right compact room chip */
+  #topRight{
+    position:fixed;right:14px;top:14px;z-index:10;
+    display:flex;gap:8px;align-items:center;
+  }
+  .chip{
+    background:var(--bg);backdrop-filter:blur(10px);
+    border:1px solid var(--border);border-radius:999px;
+    padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;
+    display:flex;align-items:center;gap:6px;box-shadow:0 8px 24px rgba(0,0,0,0.35);
+  }
+  .dot{width:8px;height:8px;border-radius:50%;background:#34d399;display:inline-block;}
+  .dot.off{background:#f87171;}
+
+  /* Gorilla Tag Room Code Keyboard Modal */
+  #roomModal{
+    position:fixed;inset:0;z-index:30;display:none;
+    align-items:center;justify-content:center;
+    background:rgba(4,9,18,0.68);backdrop-filter:blur(6px);
+  }
+  #roomModal.open{display:flex;}
+  .terminal{
+    background:#111827;border:2px solid #334155;border-radius:18px;
+    padding:18px;width:min(480px,94vw);box-shadow:0 24px 64px rgba(0,0,0,0.65);
+  }
+  .term-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+  .term-screen{
+    background:#052e16;border:2px solid #166534;border-radius:10px;
+    padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+    color:#86efac;margin-bottom:10px;box-shadow:inset 0 0 18px rgba(34,197,94,0.18);
+  }
+  .term-line{display:flex;justify-content:space-between;font-size:12px;opacity:0.9;}
+  #termCodeDisplay{
+    font-size:24px;font-weight:800;letter-spacing:3px;color:#bbf7d0;
+    margin:4px 0;min-height:30px;
+  }
+  .quick-rooms{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;}
+  .quick-rooms button{font-size:11px;padding:6px 10px;}
+  .kb-grid{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin-bottom:10px;}
+  .kb-key{
+    padding:10px 2px;font-size:13px;font-weight:700;text-align:center;
+    background:#1e293b;border:1px solid #475569;border-radius:7px;color:#f8fafc;
+    cursor:pointer;user-select:none;
+  }
+  .kb-key:hover{background:#334155;}
+  .kb-key:active{background:#ffcf33;color:#111827;}
+  .kb-key.wide{grid-column:span 2;background:#334155;}
+  .kb-key.enter{grid-column:span 3;background:#16a34a;border-color:#22c55e;color:#fff;}
+  .kb-key.clr{grid-column:span 2;background:#7f1d1d;border-color:#b91c1c;color:#fff;}
+
+  .profile-row{
+    display:flex;gap:8px;align-items:center;padding-top:8px;
+    border-top:1px solid #334155;flex-wrap:wrap;
+  }
+  .profile-row input{
+    background:#0f172a;border:1px solid #475569;border-radius:7px;
+    color:#f8fafc;padding:6px 8px;font-size:12px;width:120px;text-transform:uppercase;
+  }
+  .swatches{display:flex;gap:5px;flex-wrap:wrap;}
+  .swatch{
+    width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,0.2);
+    cursor:pointer;padding:0;
+  }
+  .swatch.sel{border-color:#fff;transform:scale(1.18);}
+
+  /* Toast notification */
+  #toast{
+    position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);
+    background:rgba(15,23,42,0.92);border:1px solid var(--accent);
+    color:var(--text);padding:10px 18px;border-radius:999px;font-weight:700;
+    font-size:14px;opacity:0;pointer-events:none;z-index:25;
+    transition:opacity .25s ease,transform .25s ease;box-shadow:0 10px 28px rgba(0,0,0,0.45);
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  /* Desktop controls hint */
+  #desktopHint{
+    position:fixed;left:14px;bottom:14px;z-index:10;
+    background:var(--bg);border:1px solid var(--border);border-radius:10px;
+    padding:7px 11px;font-size:11px;color:var(--muted);display:none;
+  }
+  #desktopHint.show{display:block;}
+  #crosshair{
+    position:fixed;left:50%;top:50%;width:6px;height:6px;border-radius:50%;
+    background:rgba(255,255,255,0.85);transform:translate(-50%,-50%);
+    pointer-events:none;z-index:9;display:none;box-shadow:0 0 4px #000;
+  }
+  #crosshair.show{display:block;}
 </style>
-<div id="ui"><h2>Summit Scramble</h2><p>Push off the rock with your hands. Hold grip to hang on. Reach the flag.</p><button id="go">Enter VR</button><p id="msg"></p></div>
+</head>
+<body>
+
+<div id="hud">
+  <h1>Summit Scramble</h1>
+  <div class="sub">Monkey climb to the Crown Peak (92m). Push off rock, hold grip to hang, leap ravines!</div>
+  <div class="btn-row">
+    <button id="btnVR" class="primary">Enter VR</button>
+    <button id="btnDesktop" class="secondary">Explore PC</button>
+  </div>
+  <div class="btn-row" style="margin-bottom:0;">
+    <button id="btnRoom" style="flex:1;">Room Keyboard (K)</button>
+    <button id="btnReset">Base</button>
+    <button id="btnMute" title="Toggle Sound">SFX On</button>
+  </div>
+  <div class="stat-grid">
+    <div class="stat"><div class="k">Altitude</div><div class="v" id="stAlt">0.0 m</div></div>
+    <div class="stat"><div class="k">Zone</div><div class="v" id="stZone">Base Camp</div></div>
+    <div class="stat"><div class="k">Checkpoint</div><div class="v" id="stCp">0 / 4</div></div>
+    <div class="stat"><div class="k">Timer</div><div class="v" id="stTime">0:00</div></div>
+  </div>
+  <div id="powerBar">
+    <span id="powerLabel">POWER</span>
+    <div id="powerFillWrap"><div id="powerFill"></div></div>
+    <span id="powerSec">12s</span>
+  </div>
+  <div id="msg"></div>
+</div>
+
+<div id="topRight">
+  <div class="chip" id="roomChip"><span class="dot off" id="wsDot"></span><span id="chipRoom">ROOM: PUBLIC</span><span id="chipCount">(1)</span></div>
+</div>
+
+<div id="roomModal">
+  <div class="terminal">
+    <div class="term-head">
+      <strong>GORILLA TERMINAL &bull; ROOM CODES</strong>
+      <button id="closeModal">Close</button>
+    </div>
+    <div class="term-screen">
+      <div class="term-line">
+        <span id="termStatus">ONLINE &bull; CONNECTED</span>
+        <span id="termPlayers">PLAYERS: 1</span>
+      </div>
+      <div id="termCodeDisplay">PUBLIC</div>
+      <div class="term-line">
+        <span>TYPE CODE &amp; PRESS ENTER</span>
+        <span>MAX 12 CHARS</span>
+      </div>
+    </div>
+    <div class="quick-rooms">
+      <button data-room="PUBLIC">PUBLIC</button>
+      <button data-room="RACE">RACE</button>
+      <button data-room="CHILL">CHILL</button>
+      <button data-room="LIAM">LIAM</button>
+      <button data-room="MONKE">MONKE</button>
+    </div>
+    <div class="kb-grid" id="kbGrid"></div>
+    <div class="profile-row">
+      <label style="font-size:11px;color:var(--muted);">NAME</label>
+      <input id="nameInput" maxlength="12" value="MONKE" placeholder="MONKE">
+      <div class="swatches" id="swatches"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="crosshair"></div>
+<div id="desktopHint">WASD Move &bull; Drag/Click Mouse Look &bull; Space Jump &bull; Shift Sprint &bull; R Checkpoint &bull; K Room Keys</div>
+
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script>
-const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
-const scene = new THREE.Scene(); scene.background = new THREE.Color('#8fd0f0');
-scene.fog = new THREE.Fog('#8fd0f0', 30, 90);
-const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, .05, 200);
-const renderer = new THREE.WebGLRenderer({antialias:true});
-renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true;
+(() => {
+'use strict';
+
+// ============================================================
+// 1. CONSTANTS & HELPERS
+// ============================================================
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const MONKEY_COLORS = ['#8d5a3b', '#4a5568', '#c27c4e', '#2d3748', '#b91c1c', '#e2e8f0', '#d97706', '#2f855a'];
+const SUMMIT_Y = 92;
+
+const safeStorage = {
+  get(k, fallback) {
+    try { return localStorage.getItem(k) || fallback; } catch { return fallback; }
+  },
+  set(k, v) {
+    try { localStorage.setItem(k, v); } catch {}
+  }
+};
+
+let playerName = safeStorage.get('ss_name', 'MONKE').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12) || 'MONKE';
+let playerColor = safeStorage.get('ss_col', MONKEY_COLORS[0]);
+let currentRoom = safeStorage.get('ss_room', 'PUBLIC').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'PUBLIC';
+let typedRoomBuffer = currentRoom;
+let roomPlayerCount = 1;
+let wsConnected = false;
+
+// ============================================================
+// 2. PROCEDURAL WEB AUDIO ENGINE
+// ============================================================
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.windGain = null;
+    this.windFilter = null;
+  }
+  init() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return;
+    }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this._startWind();
+    } catch {}
+  }
+  _startWind() {
+    if (!this.ctx) return;
+    const len = this.ctx.sampleRate * 2;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2) * 0.25;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 320;
+    filter.Q.value = 0.7;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.015;
+    src.connect(filter).connect(gain).connect(this.ctx.destination);
+    src.start();
+    this.windFilter = filter;
+    this.windGain = gain;
+  }
+  updateWind(altitude) {
+    if (!this.windGain || !this.windFilter || this.muted) {
+      if (this.windGain) this.windGain.gain.value = 0;
+      return;
+    }
+    const t = clamp(altitude / SUMMIT_Y, 0, 1);
+    this.windFilter.frequency.value = 280 + t * 540;
+    this.windGain.gain.value = 0.012 + t * 0.042;
+  }
+  grab(matType = 'rock', intensity = 0.5) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const dur = matType === 'ice' ? 0.09 : 0.065;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (d.length * 0.35));
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = matType === 'ice' ? 'bandpass' : 'lowpass';
+    flt.frequency.value = matType === 'ice' ? 2400 : matType === 'wood' ? 520 : matType === 'snow' ? 1400 : 380;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(clamp(intensity, 0.15, 0.85) * 0.25, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(flt).connect(g).connect(this.ctx.destination);
+    src.start(now);
+  }
+  tone(freq, dur = 0.15, type = 'sine', vol = 0.12, slideTo = null) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+  }
+  keyClick() { this.tone(680, 0.035, 'triangle', 0.09, 420); }
+  powerup() {
+    this.tone(523.25, 0.11, 'sine', 0.11);
+    setTimeout(() => this.tone(659.25, 0.11, 'sine', 0.11), 65);
+    setTimeout(() => this.tone(783.99, 0.16, 'triangle', 0.13), 130);
+    setTimeout(() => this.tone(1046.5, 0.22, 'sine', 0.12), 195);
+  }
+  checkpoint() {
+    this.tone(440, 0.25, 'triangle', 0.13);
+    setTimeout(() => this.tone(659.25, 0.35, 'sine', 0.14), 120);
+  }
+  summit() {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((n, idx) => setTimeout(() => this.tone(n, 0.45, 'triangle', 0.13), idx * 100));
+  }
+}
+const sfx = new SoundEngine();
+
+// ============================================================
+// 3. PROCEDURAL PBR TEXTURES
+// ============================================================
+function makeCanvasTex(size, drawFn, repeat = 1) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  drawFn(c.getContext('2d'), size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  return tex;
+}
+
+const makeNoiseTex = (baseRGB, variance, strata = false, repeat = 2) =>
+  makeCanvasTex(256, (ctx, s) => {
+    const img = ctx.createImageData(s, s);
+    const d = img.data;
+    for (let y = 0; y < s; y++) {
+      const band = strata ? Math.sin(y * 0.14) * 18 + Math.sin(y * 0.04) * 14 : 0;
+      for (let x = 0; x < s; x++) {
+        const i = (y * s + x) * 4;
+        const n = (Math.random() - 0.5) * variance + band;
+        const ridge = Math.sin(x * 0.09 + y * 0.05) * (variance * 0.25);
+        d[i] = clamp(baseRGB[0] + n + ridge, 0, 255);
+        d[i + 1] = clamp(baseRGB[1] + n + ridge, 0, 255);
+        d[i + 2] = clamp(baseRGB[2] + n + ridge, 0, 255);
+        d[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    // Add crisp mineral speckles / cracks
+    ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < (strata ? 28 : 16); k++) {
+      ctx.beginPath();
+      const y0 = Math.random() * s;
+      ctx.moveTo(0, y0);
+      ctx.lineTo(s * 0.5, y0 + (Math.random() - 0.5) * 18);
+      ctx.lineTo(s, y0 + (Math.random() - 0.5) * 10);
+      ctx.stroke();
+    }
+  }, repeat);
+
+const TEX = {
+  grass: makeNoiseTex([78, 132, 62], 42, false, 6),
+  rock: makeNoiseTex([118, 110, 98], 48, true, 2),
+  redRock: makeNoiseTex([158, 98, 74], 46, true, 2),
+  snow: makeNoiseTex([232, 240, 248], 22, false, 3),
+  ice: makeNoiseTex([118, 198, 238], 34, true, 2),
+  wood: makeCanvasTex(256, (ctx, s) => {
+    ctx.fillStyle = '#6f4e37';
+    ctx.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 3) {
+      ctx.fillStyle = `rgba(30,18,10,${0.06 + Math.random() * 0.14})`;
+      ctx.fillRect(0, y, s, 2);
+    }
+    for (let x = 0; x < s; x += 64) {
+      ctx.fillStyle = 'rgba(20,12,6,0.45)';
+      ctx.fillRect(x, 0, 3, s);
+    }
+  }, 2),
+  fur: makeNoiseTex([180, 180, 180], 45, false, 2),
+  bump: makeNoiseTex([128, 128, 128], 110, true, 2)
+};
+
+// Shared PBR materials
+const MAT = {
+  grass: new THREE.MeshStandardMaterial({ map: TEX.grass, roughness: 0.92, metalness: 0.02 }),
+  rock: new THREE.MeshStandardMaterial({ map: TEX.rock, bumpMap: TEX.bump, bumpScale: 0.18, roughness: 0.88, metalness: 0.04 }),
+  rockDark: new THREE.MeshStandardMaterial({ map: TEX.rock, color: '#9a9084', bumpMap: TEX.bump, bumpScale: 0.22, roughness: 0.92, metalness: 0.05 }),
+  redRock: new THREE.MeshStandardMaterial({ map: TEX.redRock, bumpMap: TEX.bump, bumpScale: 0.2, roughness: 0.86, metalness: 0.05 }),
+  snow: new THREE.MeshStandardMaterial({ map: TEX.snow, bumpMap: TEX.bump, bumpScale: 0.08, roughness: 0.65, metalness: 0.05 }),
+  ice: new THREE.MeshStandardMaterial({ map: TEX.ice, roughness: 0.16, metalness: 0.25, transparent: true, opacity: 0.86 }),
+  wood: new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.88, metalness: 0.02 }),
+  pine: new THREE.MeshStandardMaterial({ color: '#1f4e32', roughness: 0.95 }),
+  pineTop: new THREE.MeshStandardMaterial({ color: '#2b6742', roughness: 0.92 }),
+  trunk: new THREE.MeshStandardMaterial({ color: '#4d3320', roughness: 0.95 }),
+  flag: new THREE.MeshStandardMaterial({ color: '#ef4444', side: THREE.DoubleSide, roughness: 0.7 }),
+  gold: new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#92400e', roughness: 0.25, metalness: 0.8 })
+};
+
+// ============================================================
+// 4. SCENE, RENDERER, SKY DOME & LIGHTING
+// ============================================================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#8ec8ea');
+scene.fog = new THREE.FogExp2('#9bcce6', 0.0082);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 420);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.xr.enabled = true;
 document.body.appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight('#ffffff', '#56624a', .9));
-const sun = new THREE.DirectionalLight('#fff2d0', .6); sun.position.set(20,40,10); scene.add(sun);
 
-const boxes = [];
-function block(x,y,z,w,h,d,color){
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshLambertMaterial({color}));
-  m.position.set(x,y,z); scene.add(m);
-  boxes.push(new THREE.Box3().setFromCenterAndSize(V(x,y,z), V(w,h,d)));
-}
-// Mountain: 14 terraces with boulders, snow near the top
-block(0,-.5,-14,80,1,80,'#5f9e4a');
-for(let i=0;i<14;i++){
-  const w = 24 - i*1.6, y = i*1.5 + .75;
-  block(0,y,-18,w,1.5,w, i>10 ? '#eef4f8' : i%2 ? '#8b7d6b' : '#7a6e60');
-  const a = i*2.1, r = w/2 + .15;
-  block(Math.sin(a)*r*.7, y, -18 + r, .9,.6,.7, '#a3937d');
-  block(Math.sin(a)*r, y+.3, -18 + Math.cos(a)*r, .8,.5,.8, '#a3937d');
-}
-block(0,22.5,-18,.15,3,.15,'#182b3a'); block(.7,23.5,-18,1.3,.8,.08,'#ff4d3d');
+// Custom Atmospheric Sky Dome Shader
+const skyGeo = new THREE.SphereGeometry(280, 32, 20);
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    uTop: { value: new THREE.Color('#1d4f91') },
+    uHorizon: { value: new THREE.Color('#cbe7f8') },
+    uSunDir: { value: V(0.45, 0.55, 0.35).normalize() }
+  },
+  vertexShader: `
+    varying vec3 vWorldPos;
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 uTop;
+    uniform vec3 uHorizon;
+    uniform vec3 uSunDir;
+    varying vec3 vWorldPos;
+    void main() {
+      vec3 dir = normalize(vWorldPos);
+      float h = clamp(dir.y * 0.85 + 0.15, 0.0, 1.0);
+      vec3 col = mix(uHorizon, uTop, pow(h, 0.65));
+      float sunAmt = max(dot(dir, uSunDir), 0.0);
+      col += vec3(1.0, 0.92, 0.72) * pow(sunAmt, 24.0) * 0.45;
+      col += vec3(1.0, 0.98, 0.88) * pow(sunAmt, 220.0) * 0.9;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-function critter(color){
-  const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({color});
-  const part = (w,h,d,m=mat) => { const p = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m); g.add(p); return p; };
-  const head = part(.35,.3,.3), body = part(.4,.45,.25);
-  const goggles = new THREE.Mesh(new THREE.BoxGeometry(.3,.09,.05), new THREE.MeshLambertMaterial({color:'#182b3a'}));
-  goggles.position.set(0,.03,-.16); head.add(goggles);
-  const l = part(.14,.14,.16), r = part(.14,.14,.16);
-  scene.add(g); return {g,head,body,l,r};
-}
+// Lighting
+scene.add(new THREE.HemisphereLight('#d6ebff', '#4b5a44', 0.95));
+const sun = new THREE.DirectionalLight('#fff4d8', 1.15);
+sun.position.set(48, 120, 42);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.near = 10;
+sun.shadow.camera.far = 240;
+sun.shadow.camera.left = -65;
+sun.shadow.camera.right = 65;
+sun.shadow.camera.top = 110;
+sun.shadow.camera.bottom = -40;
+sun.shadow.bias = -0.0005;
+scene.add(sun);
 
-// Player rig
-const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
-const vel = V(), ARM = 1.3, RAD = .09;
-const hands = [0,1].map(i => {
-  const c = renderer.xr.getControllerGrip(i); rig.add(c);
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(.13,.11,.16), new THREE.MeshLambertMaterial({color:'#ffcf33'}));
+const rimLight = new THREE.DirectionalLight('#93c5fd', 0.35);
+rimLight.position.set(-40, 60, -55);
+scene.add(rimLight);
+
+// ============================================================
+// 5. WORLD BUILDER — 5-ZONE MOUNTAIN (0m → 92m) + RAVINE GAPS
+// ============================================================
+const boxes = []; // { box: Box3, matType: 'rock'|'ice'|'snow'|'wood'|'grass' }
+const animatedFlags = [];
+const clouds = [];
+const checkpoints = []; // { idx, pos, ringMat, beam, activated, name }
+const powerups = []; // { id, type, pos, mesh, ring, active, respawnAt }
+
+function block(x, y, z, w, h, d, matKey = 'rock', opts = {}) {
+  const mat = typeof matKey === 'string' ? (MAT[matKey] || MAT.rock) : matKey;
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = opts.castShadow !== false;
+  mesh.receiveShadow = opts.receiveShadow !== false;
   scene.add(mesh);
-  const h = {c, mesh, anchor:null, grip:false, pad:null};
-  const ctl = renderer.xr.getController(i); rig.add(ctl);
-  ctl.addEventListener('squeezestart', () => h.grip = true);
-  ctl.addEventListener('squeezeend', () => h.grip = false);
-  c.addEventListener('connected', e => h.pad = e.data.gamepad);
-  return h;
+  if (opts.collide !== false) {
+    boxes.push({
+      box: new THREE.Box3().setFromCenterAndSize(V(x, y, z), V(w, h, d)),
+      matType: opts.matType || (matKey === 'ice' ? 'ice' : matKey === 'snow' ? 'snow' : matKey === 'wood' ? 'wood' : matKey === 'grass' ? 'grass' : 'rock')
+    });
+  }
+  return mesh;
+}
+
+function addPineTree(x, y, z, scale = 1) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.28 * scale, 2.1 * scale, 6), MAT.trunk);
+  trunk.position.y = 1.05 * scale;
+  trunk.castShadow = true;
+  g.add(trunk);
+  for (let i = 0; i < 3; i++) {
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry((1.8 - i * 0.42) * scale, (2.4 - i * 0.3) * scale, 7),
+      i === 2 ? MAT.pineTop : MAT.pine
+    );
+    cone.position.y = (2.2 + i * 1.15) * scale;
+    cone.castShadow = true;
+    g.add(cone);
+  }
+  g.position.set(x, y, z);
+  scene.add(g);
+}
+
+function addCheckpoint(idx, x, y, z, label) {
+  const g = new THREE.Group();
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.9, 0.22, 16), MAT.rockDark);
+  pad.position.set(x, y + 0.11, z);
+  pad.receiveShadow = true;
+  scene.add(pad);
+
+  const ringMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0284c7', emissiveIntensity: 0.7 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.1, 8, 28), ringMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(x, y + 0.24, z);
+  scene.add(ring);
+
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 8), MAT.wood);
+  pole.position.set(x + 1.35, y + 1.6, z);
+  scene.add(pole);
+
+  const flagMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0369a1', side: THREE.DoubleSide });
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.65, 6, 1), flagMat);
+  flag.position.set(x + 1.95, y + 2.85, z);
+  scene.add(flag);
+  animatedFlags.push(flag);
+
+  const beamMat = new THREE.MeshBasicMaterial({ color: '#34d399', transparent: true, opacity: 0.0, depthWrite: false });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, 14, 12, 1, true), beamMat);
+  beam.position.set(x, y + 7, z);
+  scene.add(beam);
+
+  checkpoints.push({ idx, pos: V(x, y + 0.5, z), triggerPos: V(x, y + 1.4, z), ringMat, flagMat, beamMat, activated: false, label });
+}
+
+const POWER_INFO = {
+  speed: { label: 'TURBO ARMS', color: '#fbbf24', hex: 0xfbbf24, dur: 12 },
+  jump: { label: 'GORILLA LEAP', color: '#34d399', hex: 0x34d399, dur: 12 },
+  magnet: { label: 'IRON GRIP', color: '#38bdf8', hex: 0x38bdf8, dur: 14 },
+  feather: { label: 'CLOUD FEATHER', color: '#c084fc', hex: 0xc084fc, dur: 15 }
+};
+
+function addPowerUp(type, x, y, z) {
+  const info = POWER_INFO[type];
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.42, 1),
+    new THREE.MeshStandardMaterial({ color: info.color, emissive: info.color, emissiveIntensity: 0.75, roughness: 0.15, metalness: 0.4 })
+  );
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.055, 8, 24),
+    new THREE.MeshBasicMaterial({ color: info.color, transparent: true, opacity: 0.85 })
+  );
+  g.add(core);
+  g.add(ring);
+  g.position.set(x, y, z);
+  scene.add(g);
+  powerups.push({ type, basePos: V(x, y, z), mesh: g, core, ring, active: true, respawnAt: 0 });
+}
+
+function addBridgePlanks(p1, p2, count, width = 1.6, sag = 0.6) {
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count;
+    const px = p1.x + (p2.x - p1.x) * t;
+    const py = p1.y + (p2.y - p1.y) * t - Math.sin(t * Math.PI) * sag;
+    const pz = p1.z + (p2.z - p1.z) * t;
+    block(px, py, pz, width, 0.28, 0.75, 'wood', { matType: 'wood' });
+  }
+}
+
+// --- ZONE 1: EMERALD BASE CAMP & FOOTHILLS (y: 0 -> 16m) ---
+block(0, -1, 0, 180, 2, 180, 'grass', { matType: 'grass', castShadow: false });
+// Distant scenic alpine valley rim mountains (visual backdrop)
+for (let i = 0; i < 16; i++) {
+  const ang = (i / 16) * Math.PI * 2;
+  const dist = 115 + (i % 3) * 24;
+  const h = 42 + (i * 19 % 58);
+  const r = 24 + (i % 4) * 9;
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), i % 2 ? MAT.rockDark : MAT.rock);
+  cone.position.set(Math.sin(ang) * dist, h * 0.42 - 6, Math.cos(ang) * dist - 18);
+  scene.add(cone);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.42, h * 0.4, 7), MAT.snow);
+  cap.position.set(cone.position.x, cone.position.y + h * 0.3, cone.position.z);
+  scene.add(cap);
+}
+
+// Base camp pine forest framing
+const treeSpots = [
+  [-12, -5], [-16, -12], [-9, -14], [12, -4], [16, -11], [10, -15],
+  [-18, 4], [17, 5], [-8, 12], [9, 11], [-22, -22], [22, -24],
+  [-26, -6], [26, -8], [-14, 15], [14, 16], [-32, -16], [30, -18]
+];
+treeSpots.forEach(([tx, tz], i) => addPineTree(tx, 0, tz, 0.9 + (i % 4) * 0.25));
+
+// Campfire at Base Camp
+const fireLog1 = block(-3.2, 0.12, -3.5, 1.1, 0.2, 0.22, 'wood', { collide: false });
+fireLog1.rotation.y = 0.6;
+const fireLog2 = block(-3.2, 0.12, -3.5, 1.1, 0.2, 0.22, 'wood', { collide: false });
+fireLog2.rotation.y = -0.7;
+const flame = new THREE.Mesh(
+  new THREE.ConeGeometry(0.32, 0.85, 6),
+  new THREE.MeshBasicMaterial({ color: '#ff8a1c' })
+);
+flame.position.set(-3.2, 0.55, -3.5);
+scene.add(flame);
+const fireLight = new THREE.PointLight('#ff922b', 1.4, 12);
+fireLight.position.set(-3.2, 1.2, -3.5);
+scene.add(fireLight);
+
+// Stepping boulder climb Zone 1
+block(0, 1, -12, 14, 2, 10, 'rock');
+block(-2.5, 2.75, -16.5, 9, 1.5, 7, 'rockDark');
+block(2.8, 4.5, -20.5, 8.5, 2.2, 6.5, 'rock');
+block(0, 6.5, -24.5, 10, 2.2, 6.5, 'rockDark');
+block(-4.2, 8.6, -27.5, 7, 2.4, 6, 'rock');
+block(1.2, 10.6, -30.5, 8, 2.4, 6.5, 'rockDark');
+block(5.2, 12.6, -33.2, 6.5, 2.2, 6, 'rock');
+// Boulder grips for easy arm propulsions
+block(-1.5, 2.2, -9.2, 1.4, 1.1, 1.2, 'rockDark');
+block(2.2, 4.0, -14.2, 1.4, 1.1, 1.2, 'rock');
+block(-0.5, 6.2, -21.2, 1.6, 1.1, 1.2, 'rockDark');
+block(0, 14.5, -36, 12, 3, 9, 'rock'); // Zone 1 summit platform
+addPowerUp('speed', 0, 16.9, -33.8);
+addCheckpoint(1, 0, 16.0, -37.2, 'Foothills Overlook');
+
+// --- ZONE 2: WHISPERING RAVINE & GAP #1 (y: 16 -> 34m) ---
+// Launch lip
+block(0, 15.2, -41.5, 6, 1.6, 3.2, 'rockDark');
+// POWER-UP right before Ravine Gap #1!
+addPowerUp('jump', 0, 17.1, -41.2);
+// === RAVINE GAP #1 (~5.4m chasm: z from -43.1 to -48.5!) ===
+// Deep canyon walls flanking the chasm for dramatic realism
+block(-12, 8, -46, 6, 22, 14, 'rockDark');
+block(12, 8, -46, 6, 22, 14, 'rockDark');
+// Optional mid-gap shattered pillars & broken planks (lower alternate route)
+block(-2.2, 13.8, -45.6, 1.8, 12, 1.8, 'wood', { matType: 'wood' });
+block(2.1, 14.5, -46.2, 1.9, 13, 1.9, 'rock');
+addBridgePlanks(V(0, 15.6, -43.2), V(0, 16.2, -48.5), 4, 1.35, 0.9);
+// Far Rim Landing Platform after Ravine Gap #1
+block(0, 15.8, -52.5, 11, 2.8, 8, 'rock');
+// Ascent up Whispering Ravine
+block(-4.2, 18.2, -55.8, 6.5, 2.6, 5.5, 'rockDark');
+block(1.5, 20.8, -58.8, 7, 2.6, 5.5, 'rock');
+block(5.2, 23.6, -61.2, 6, 3, 5.5, 'rockDark');
+block(1.2, 26.6, -64.0, 6.5, 3, 5.5, 'rock');
+block(-3.6, 29.5, -66.2, 6.2, 3, 5.5, 'rockDark');
+// Handhold ledges on side walls
+block(-1.2, 22.8, -56.5, 1.5, 1.2, 1.2, 'rockDark');
+block(3.2, 25.5, -59.5, 1.5, 1.2, 1.2, 'rock');
+block(0, 32.5, -69.5, 11, 3, 8.5, 'redRock'); // Zone 2 summit platform
+addPowerUp('feather', -2.8, 35.1, -68.5);
+addCheckpoint(2, 0, 34.0, -70.5, 'Whispering Ravine');
+
+// --- ZONE 3: REDSTONE CLIFFS, CHIMNEY & GAP #2 (y: 34 -> 54m) ---
+// Launch lip for Ravine Gap #2
+block(0, 33.4, -74.5, 5.8, 1.6, 3.0, 'redRock');
+addPowerUp('speed', 0, 35.3, -74.2);
+// === RAVINE GAP #2 (~6.0m chasm: z from -76.0 to -82.0!) ===
+block(-11, 27, -79, 5.5, 28, 16, 'redRock');
+block(11, 27, -79, 5.5, 28, 16, 'redRock');
+// Floating spires for alternate path across Skyline Chasm
+block(-2.4, 31.8, -78.5, 1.8, 18, 1.8, 'redRock');
+block(2.2, 32.9, -80.0, 1.8, 20, 1.8, 'redRock');
+block(0, 34.2, -85.5, 10, 2.8, 7, 'redRock'); // Far landing
+// Thrilling Chimney Climb! Two parallel sandstone walls ~2.5m apart
+block(-2.4, 41.5, -88.2, 2.2, 13, 5.2, 'redRock');
+block(2.4, 41.5, -88.2, 2.2, 13, 5.2, 'redRock');
+// Safety stepping blocks inside chimney
+block(0, 37.2, -88.2, 2.6, 0.9, 2.2, 'rockDark');
+block(-0.7, 40.5, -88.2, 1.4, 0.8, 1.8, 'redRock');
+block(0.7, 43.8, -88.2, 1.4, 0.8, 1.8, 'redRock');
+block(0, 47.2, -88.2, 2.8, 0.9, 2.4, 'rock');
+// Upper Redstone ledges
+block(-3.2, 49.8, -91.5, 6.2, 2.4, 5.2, 'redRock');
+block(2.8, 52.0, -94.0, 6.2, 2.4, 5.2, 'rockDark');
+block(0, 52.8, -98.0, 10.5, 2.4, 7.5, 'snow'); // Zone 3 summit / Transition to glacier
+addPowerUp('magnet', -2.5, 55.1, -96.8);
+addPowerUp('jump', 2.5, 55.1, -96.8);
+addCheckpoint(3, 0, 54.0, -99.2, "Eagle's Perch");
+
+// --- ZONE 4: GLACIER RIDGE & THE GREAT CREVASSE (GAP #3) (y: 54 -> 74m) ---
+// Slick ice launch ramp
+block(0, 53.3, -102.5, 5.6, 1.4, 3.0, 'ice', { matType: 'ice' });
+// === RAVINE GAP #3 (~6.5m massive glacial crevasse: z from -104.0 to -110.5!) ===
+block(-12, 48, -107.2, 5.5, 34, 18, 'snow');
+block(12, 48, -107.2, 5.5, 34, 18, 'snow');
+// Glacial ice spires in the crevasse
+block(-2.6, 52.2, -106.5, 1.7, 22, 1.7, 'ice', { matType: 'ice' });
+block(2.4, 53.4, -108.4, 1.7, 24, 1.7, 'ice', { matType: 'ice' });
+block(0, 53.0, -107.2, 1.5, 21, 1.5, 'snow');
+// Far landing after Great Crevasse
+block(0, 54.0, -114.2, 10, 2.8, 7.5, 'snow');
+// Steep glacial climb with alternating ice & rock ledges
+block(-3.8, 57.0, -117.0, 5.6, 2.4, 5.2, 'ice', { matType: 'ice' });
+block(2.8, 59.8, -119.5, 5.8, 2.4, 5.2, 'snow');
+block(-2.6, 62.6, -121.8, 5.5, 2.4, 4.8, 'rockDark');
+block(3.2, 65.4, -123.8, 5.6, 2.4, 4.8, 'ice', { matType: 'ice' });
+block(-1.5, 68.4, -125.6, 5.6, 2.6, 5.0, 'snow');
+block(2.5, 71.2, -127.6, 5.5, 2.4, 4.8, 'rock');
+addPowerUp('feather', 2.2, 73.6, -127.2);
+// Zone 4 Ice Gate plateau
+block(0, 72.8, -131.5, 10, 2.4, 7.5, 'snow');
+addCheckpoint(4, 0, 74.0, -132.5, 'Ice Gate');
+
+// --- ZONE 5: CROWN PEAK & SUMMIT BEACON (y: 74 -> 92m) ---
+block(0, 76.2, -135.8, 6.2, 2.4, 4.8, 'rockDark');
+block(-3.2, 79.0, -138.2, 5.4, 2.4, 4.6, 'snow');
+block(2.8, 81.8, -140.2, 5.2, 2.4, 4.6, 'ice', { matType: 'ice' });
+addPowerUp('jump', 2.6, 84.1, -140.0);
+block(-2.2, 84.8, -142.2, 5.0, 2.4, 4.4, 'rockDark');
+block(1.8, 87.6, -144.2, 5.0, 2.4, 4.4, 'snow');
+block(0, 90.0, -147.2, 6.0, 2.0, 4.8, 'snow');
+// Summit Plaza (y = 92m!)
+block(0, 90.8, -152.5, 13, 2.4, 11, 'snow');
+
+// Summit Flag & Towering Golden Beacon Beam
+const summitPole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7.5, 10), MAT.gold);
+summitPole.position.set(0, 95.75, -152.5);
+scene.add(summitPole);
+
+const summitFlag = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.8, 10, 2), MAT.flag);
+summitFlag.position.set(1.65, 98.4, -152.5);
+scene.add(summitFlag);
+animatedFlags.push(summitFlag);
+
+const beacon = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.35, 1.4, 85, 16, 1, true),
+  new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide })
+);
+beacon.position.set(0, 134, -152.5);
+scene.add(beacon);
+
+// Alpine prayer flags flanking the summit approach
+const pColors = ['#ef4444', '#fbbf24', '#38bdf8', '#22c55e', '#f8fafc'];
+for (let i = 0; i < 6; i++) {
+  const f = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.9, 0.65, 4, 1),
+    new THREE.MeshBasicMaterial({ color: pColors[i % pColors.length], side: THREE.DoubleSide })
+  );
+  f.position.set(-4.5 + i * 1.8, 94.4 + Math.sin(i * 0.7) * 0.3, -148.0);
+  scene.add(f);
+  animatedFlags.push(f);
+}
+
+// ============================================================
+// 6. VOLUMETRIC-FEEL DRIFTING CLOUDS & ATMOSPHERIC PARTICLES
+// ============================================================
+const cloudMat = new THREE.MeshLambertMaterial({ color: '#f8fafc', transparent: true, opacity: 0.72 });
+for (let i = 0; i < 24; i++) {
+  const cg = new THREE.Group();
+  const puffs = 3 + (i % 3);
+  for (let p = 0; p < puffs; p++) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(4 + Math.random() * 5, 7, 5), cloudMat);
+    m.position.set((p - 1.5) * 5.2, Math.random() * 1.8, (Math.random() - 0.5) * 3.5);
+    m.scale.set(1.4, 0.55, 1.0);
+    cg.add(m);
+  }
+  const yLayer = 22 + (i % 5) * 16;
+  cg.position.set((Math.random() - 0.5) * 180, yLayer, -Math.random() * 170 + 10);
+  cg.userData.speed = 0.6 + Math.random() * 1.1;
+  scene.add(cg);
+  clouds.push(cg);
+}
+
+// Snow / dust mote particle system following the player
+const SNOW_COUNT = 260;
+const snowPos = new Float32Array(SNOW_COUNT * 3);
+for (let i = 0; i < SNOW_COUNT; i++) {
+  snowPos[i * 3] = (Math.random() - 0.5) * 44;
+  snowPos[i * 3 + 1] = (Math.random() - 0.5) * 28;
+  snowPos[i * 3 + 2] = (Math.random() - 0.5) * 44;
+}
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snowMat = new THREE.PointsMaterial({ color: '#ffffff', size: 0.16, transparent: true, opacity: 0.65 });
+const snowPoints = new THREE.Points(snowGeo, snowMat);
+scene.add(snowPoints);
+
+// Summit fireworks burst particles
+const BURST_COUNT = 90;
+const burstPos = new Float32Array(BURST_COUNT * 3);
+const burstVel = [];
+for (let i = 0; i < BURST_COUNT; i++) burstVel.push(V());
+const burstGeo = new THREE.BufferGeometry();
+burstGeo.setAttribute('position', new THREE.BufferAttribute(burstPos, 3));
+const burstMat = new THREE.PointsMaterial({ color: '#fde047', size: 0.28, transparent: true, opacity: 0 });
+const burstPoints = new THREE.Points(burstGeo, burstMat);
+scene.add(burstPoints);
+let burstLife = 0;
+
+function triggerFireworks(origin) {
+  burstLife = 3.0;
+  burstMat.opacity = 1;
+  for (let i = 0; i < BURST_COUNT; i++) {
+    burstPos[i * 3] = origin.x;
+    burstPos[i * 3 + 1] = origin.y + 1.5;
+    burstPos[i * 3 + 2] = origin.z;
+    const th = Math.random() * Math.PI * 2;
+    const sp = 3 + Math.random() * 8;
+    burstVel[i].set(Math.cos(th) * sp, 5 + Math.random() * 9, Math.sin(th) * sp);
+  }
+  burstGeo.attributes.position.needsUpdate = true;
+}
+
+// ============================================================
+// 7. IN-WORLD 3D GORILLA TAG ROOM CODE TERMINAL (BASE CAMP!)
+// ============================================================
+const termKeys3D = []; // { mesh, label, cooldown, baseY }
+const termGroup = new THREE.Group();
+termGroup.position.set(3.4, 0, -4.6);
+termGroup.rotation.y = -0.52;
+scene.add(termGroup);
+
+// Wooden stand
+const stand = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 0.35), MAT.wood);
+stand.position.set(0, 1.1, 0);
+stand.castShadow = true;
+termGroup.add(stand);
+
+// Dynamic Canvas Display Screen
+const termCanvas = document.createElement('canvas');
+termCanvas.width = 512; termCanvas.height = 256;
+const termCtx = termCanvas.getContext('2d');
+const termTex = new THREE.CanvasTexture(termCanvas);
+
+function redrawTermScreen() {
+  termCtx.fillStyle = '#052e16';
+  termCtx.fillRect(0, 0, 512, 256);
+  termCtx.strokeStyle = '#22c55e';
+  termCtx.lineWidth = 6;
+  termCtx.strokeRect(8, 8, 496, 240);
+  termCtx.fillStyle = '#86efac';
+  termCtx.font = 'bold 26px monospace';
+  termCtx.fillText('SUMMIT TERMINAL', 24, 48);
+  termCtx.font = 'bold 22px monospace';
+  termCtx.fillText(wsConnected ? 'ONLINE' : 'OFFLINE', 370, 48);
+  termCtx.fillStyle = '#bbf7d0';
+  termCtx.font = 'bold 54px monospace';
+  termCtx.fillText(typedRoomBuffer || '_', 24, 128);
+  termCtx.fillStyle = '#4ade80';
+  termCtx.font = '22px monospace';
+  termCtx.fillText(`ROOM: ${currentRoom}`, 24, 182);
+  termCtx.fillText(`PLAYERS: ${roomPlayerCount}`, 290, 182);
+  termCtx.fillStyle = '#86efac';
+  termCtx.font = '18px monospace';
+  termCtx.fillText('POKE KEYS IN VR  OR  PRESS K', 24, 224);
+  termTex.needsUpdate = true;
+}
+redrawTermScreen();
+
+const screenMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(2.3, 1.12),
+  new THREE.MeshBasicMaterial({ map: termTex })
+);
+screenMesh.position.set(0, 1.56, 0.19);
+termGroup.add(screenMesh);
+
+// Angled physical 3D keypad tray
+const kbTray = new THREE.Group();
+kbTray.position.set(0, 0.85, 0.42);
+kbTray.rotation.x = -0.68;
+termGroup.add(kbTray);
+
+const trayBase = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.05, 0.12), new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7 }));
+kbTray.add(trayBase);
+
+const VR_KB_ROWS = [
+  ['1','2','3','4','5','6','7','8','9','0'],
+  ['Q','W','E','R','T','Y','U','I','O','P'],
+  ['A','S','D','F','G','H','J','K','L','<'],
+  ['Z','X','C','V','B','N','M','CLR','GO']
+];
+
+function makeKeyTex(label, bg) {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = bg;
+  x.fillRect(0, 0, 64, 64);
+  x.strokeStyle = '#64748b';
+  x.lineWidth = 4;
+  x.strokeRect(2, 2, 60, 60);
+  x.fillStyle = '#f8fafc';
+  x.font = label.length > 1 ? 'bold 20px sans-serif' : 'bold 30px sans-serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText(label, 32, 34);
+  return new THREE.CanvasTexture(c);
+}
+
+VR_KB_ROWS.forEach((row, rIdx) => {
+  const count = row.length;
+  row.forEach((label, cIdx) => {
+    const w = label === 'GO' ? 0.36 : label === 'CLR' ? 0.30 : 0.20;
+    const bg = label === 'GO' ? '#16a34a' : label === 'CLR' ? '#991b1b' : label === '<' ? '#475569' : '#0f172a';
+    const km = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.20, 0.08),
+      new THREE.MeshBasicMaterial({ map: makeKeyTex(label, bg) })
+    );
+    const totalW = count * 0.22;
+    const x = -totalW / 2 + cIdx * 0.22 + (label === 'GO' ? 0.14 : label === 'CLR' ? 0.04 : 0.10);
+    const y = 0.34 - rIdx * 0.23;
+    km.position.set(x, y, 0.08);
+    kbTray.add(km);
+    termKeys3D.push({ mesh: km, label, baseZ: 0.08, cooldown: 0 });
+  });
 });
 
-// Returns a surface point if a sphere at p overlaps any block
-function contact(p, r){
-  for(const b of boxes){
-    const q = b.clampPoint(p, V()), dist = q.distanceTo(p);
-    if(dist >= r) continue;
-    if(dist > 1e-4) return q.add(p.clone().sub(q).setLength(r));
-    let best, min = 1e9;
-    for(const k of ['x','y','z']) for(const [edge,s] of [[b.min[k],-1],[b.max[k],1]]){
-      const d = Math.abs(p[k]-edge);
-      if(d < min){ min = d; best = p.clone(); best[k] = edge + s*r; }
+// ============================================================
+// 8. ARTICULATED MONKEY CHARACTERS!
+// ============================================================
+function makeNameSprite(text) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgba(15,23,42,0.72)';
+  ctx.fillRect(10, 10, 236, 44);
+  ctx.strokeStyle = 'rgba(255,207,51,0.8)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(10, 10, 236, 44);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text || 'MONKE', 128, 34);
+  const tex = new THREE.CanvasTexture(c);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+  spr.scale.set(1.05, 0.26, 1);
+  return spr;
+}
+
+// Gorilla Tag-style chunky monkey hand with bare palm pad, opposable thumb, and 4 articulated curling fingers
+function makeHandMesh(furMat, side = 'right') {
+  const g = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#e6bfa0', roughness: 0.8 });
+  const dir = side === 'left' ? 1 : -1;
+
+  // Chunky wrist cuff connecting arm -> palm
+  const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.072, 0.075), furMat);
+  wrist.position.set(0, 0, 0.055);
+  g.add(wrist);
+
+  // Broad chunky gorilla palm
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.066, 0.118), furMat);
+  palm.position.set(0, 0, -0.012);
+  g.add(palm);
+
+  // Lighter bare-skin inner palm pad on the underside
+  const palmPad = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.024, 0.088), skinMat);
+  palmPad.position.set(0, -0.028, -0.016);
+  g.add(palmPad);
+
+  // 4 distinct chunky articulated fingers
+  const fingerPivots = [];
+  const fConfigs = [
+    { x: -0.044 * dir, len1: 0.056, len2: 0.042, w: 0.024, splay: -0.08 * dir },
+    { x: -0.015 * dir, len1: 0.068, len2: 0.048, w: 0.026, splay: -0.02 * dir },
+    { x:  0.015 * dir, len1: 0.072, len2: 0.050, w: 0.026, splay:  0.02 * dir },
+    { x:  0.044 * dir, len1: 0.062, len2: 0.044, w: 0.025, splay:  0.08 * dir }
+  ];
+  for (const fc of fConfigs) {
+    const knuckle = new THREE.Group();
+    knuckle.position.set(fc.x, 0.002, -0.068);
+    knuckle.rotation.y = fc.splay;
+
+    const seg1 = new THREE.Mesh(new THREE.BoxGeometry(fc.w, 0.036, fc.len1), furMat);
+    seg1.position.set(0, 0, -fc.len1 * 0.5);
+    knuckle.add(seg1);
+
+    const mid = new THREE.Group();
+    mid.position.set(0, 0, -fc.len1);
+    const seg2 = new THREE.Mesh(new THREE.BoxGeometry(fc.w * 0.92, 0.032, fc.len2), furMat);
+    seg2.position.set(0, 0, -fc.len2 * 0.5);
+    mid.add(seg2);
+
+    const tipPad = new THREE.Mesh(new THREE.BoxGeometry(fc.w * 0.78, 0.014, fc.len2 * 0.65), skinMat);
+    tipPad.position.set(0, -0.014, -fc.len2 * 0.52);
+    mid.add(tipPad);
+
+    knuckle.add(mid);
+    g.add(knuckle);
+    fingerPivots.push({ knuckle, mid });
+  }
+
+  // Chunky opposable gorilla thumb on the inner side
+  const thumbPivot = new THREE.Group();
+  thumbPivot.position.set(0.064 * dir, -0.006, 0.005);
+  thumbPivot.rotation.y = 0.55 * dir;
+  const thumbSeg = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.034, 0.068), furMat);
+  thumbSeg.position.set(0, 0, -0.032);
+  thumbPivot.add(thumbSeg);
+  const thumbPad = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.014, 0.044), skinMat);
+  thumbPad.position.set(0, -0.014, -0.038);
+  thumbPivot.add(thumbPad);
+  g.add(thumbPivot);
+
+  // Aura wireframe for power-up glow
+  const aura = new THREE.Mesh(
+    new THREE.SphereGeometry(0.145, 10, 8),
+    new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.0, wireframe: true })
+  );
+  aura.position.set(0, 0, -0.025);
+  g.add(aura);
+
+  return { group: g, fingerPivots, thumbPivot, side, dir, aura };
+}
+
+function animateHandPose(handMesh, gripping) {
+  if (!handMesh || !handMesh.fingerPivots) return;
+  const kAngle = gripping ? -1.12 : -0.18;
+  const mAngle = gripping ? -1.05 : -0.22;
+  for (let i = 0; i < handMesh.fingerPivots.length; i++) {
+    const fp = handMesh.fingerPivots[i];
+    fp.knuckle.rotation.x = kAngle;
+    fp.mid.rotation.x = mAngle;
+  }
+  if (handMesh.thumbPivot) {
+    handMesh.thumbPivot.rotation.x = gripping ? -0.68 : -0.10;
+    handMesh.thumbPivot.rotation.z = gripping ? -0.55 * handMesh.dir : 0;
+  }
+}
+
+function alignSegment(mesh, pA, pB) {
+  const dir = V().subVectors(pB, pA);
+  const len = dir.length();
+  if (len < 0.001) return;
+  mesh.position.copy(pA).addScaledVector(dir, 0.5);
+  mesh.scale.set(1, len, 1);
+  mesh.quaternion.setFromUnitVectors(V(0, 1, 0), dir.normalize());
+}
+
+function createMonkey(colorHex, name = 'MONKE') {
+  const g = new THREE.Group();
+  const furMat = new THREE.MeshStandardMaterial({ map: TEX.fur, color: colorHex, roughness: 0.88 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#e6bfa0', roughness: 0.78 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.4 });
+  const lensMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.12, metalness: 0.85 });
+
+  // Head group
+  const head = new THREE.Group();
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), furMat);
+  cranium.scale.set(1.0, 0.96, 1.06);
+  head.add(cranium);
+
+  // Muzzle / Snout
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 8), skinMat);
+  muzzle.scale.set(1.1, 0.75, 0.82);
+  muzzle.position.set(0, -0.055, -0.145);
+  head.add(muzzle);
+
+  // Ears (left & right)
+  [-0.20, 0.20].forEach(ex => {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.068, 9, 7), furMat);
+    ear.position.set(ex, 0.015, 0.01);
+    head.add(ear);
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.042, 7, 6), skinMat);
+    inner.position.set(ex * 1.03, 0.015, -0.02);
+    head.add(inner);
+  });
+
+  // Eyes + Alpine VR Goggles
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.095, 0.06), darkMat);
+  frame.position.set(0, 0.05, -0.165);
+  head.add(frame);
+  [-0.072, 0.072].forEach(gx => {
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.068, 0.02), lensMat);
+    lens.position.set(gx, 0.05, -0.198);
+    head.add(lens);
+  });
+  // Nose & smile line
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 5), darkMat);
+  nose.position.set(0, -0.04, -0.22);
+  head.add(nose);
+
+  const label = makeNameSprite(name);
+  label.position.set(0, 0.42, 0);
+  head.add(label);
+  g.add(head);
+
+  // Muscular torso + belly patch
+  const body = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.16, 0.44, 10), furMat);
+  body.add(torso);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.145, 9, 8), skinMat);
+  belly.scale.set(0.95, 1.1, 0.45);
+  belly.position.set(0, -0.02, -0.12);
+  body.add(belly);
+
+  // Curling Monkey Tail
+  const tail = new THREE.Group();
+  tail.position.set(0, -0.16, 0.14);
+  for (let i = 0; i < 4; i++) {
+    const seg = new THREE.Mesh(new THREE.SphereGeometry(0.045 - i * 0.005, 7, 6), furMat);
+    seg.position.set(0, i * 0.055 - 0.02, 0.09 + i * 0.085);
+    tail.add(seg);
+  }
+  body.add(tail);
+  g.add(body);
+
+  // Articulated arms (cylinder segments aligned dynamically from shoulder -> hand)
+  const armGeo = new THREE.CylinderGeometry(0.055, 0.048, 1, 8);
+  const armL = new THREE.Mesh(armGeo, furMat);
+  const armR = new THREE.Mesh(armGeo, furMat);
+  g.add(armL, armR);
+
+  const handL = makeHandMesh(furMat, 'left');
+  const handR = makeHandMesh(furMat, 'right');
+  g.add(handL.group, handR.group);
+
+  scene.add(g);
+  return { g, head, body, tail, armL, armR, handL, handR, furMat, label, name };
+}
+
+// ============================================================
+// 9. PLAYER RIG, VR CONTROLLERS & ANTI-TUNNELING PHYSICS
+// ============================================================
+const rig = new THREE.Group();
+rig.add(camera);
+scene.add(rig);
+
+const localFurMat = new THREE.MeshStandardMaterial({ map: TEX.fur, color: playerColor, roughness: 0.85 });
+const vel = V();
+const ARM = 1.32;
+const BASE_RAD = 0.095;
+
+// Proper handedness mapping (fixes hand swap bug from v1!)
+const leftHandObj = { side: 'left', c: null, ctl: null, pad: null, mesh: makeHandMesh(localFurMat, 'left'), anchor: null, grip: false, prevTarget: V(), onIce: false };
+const rightHandObj = { side: 'right', c: null, ctl: null, pad: null, mesh: makeHandMesh(localFurMat, 'right'), anchor: null, grip: false, prevTarget: V(), onIce: false };
+const hands = [leftHandObj, rightHandObj];
+hands.forEach(h => scene.add(h.mesh.group));
+
+const slotStates = [0, 1].map(i => {
+  const c = renderer.xr.getControllerGrip(i);
+  const ctl = renderer.xr.getController(i);
+  rig.add(c);
+  rig.add(ctl);
+  const slot = { idx: i, c, ctl, pad: null, handedness: i === 0 ? 'left' : 'right' };
+  const getHand = () => (slot.handedness === 'left' ? leftHandObj : rightHandObj);
+
+  ctl.addEventListener('squeezestart', () => { getHand().grip = true; });
+  ctl.addEventListener('squeezeend', () => { getHand().grip = false; });
+  c.addEventListener('connected', e => {
+    slot.pad = e.data.gamepad;
+    if (e.data.handedness === 'left' || e.data.handedness === 'right') {
+      slot.handedness = e.data.handedness;
     }
-    return best;
+    const h = getHand();
+    h.c = c;
+    h.ctl = ctl;
+    h.pad = slot.pad;
+  });
+  // Initial assignment before connect event fires
+  if (i === 0) { leftHandObj.c = c; leftHandObj.ctl = ctl; }
+  else { rightHandObj.c = c; rightHandObj.ctl = ctl; }
+  return slot;
+});
+
+// Active Power-up State
+let activePower = null; // { type, expiresAt, duration }
+function givePower(type) {
+  const info = POWER_INFO[type];
+  if (!info) return;
+  activePower = { type, expiresAt: performance.now() + info.dur * 1000, duration: info.dur };
+  sfx.powerup();
+  showToast(`${info.label}! (${info.dur}s)`);
+}
+
+function getActivePowerType() {
+  if (!activePower) return '';
+  if (performance.now() > activePower.expiresAt) {
+    activePower = null;
+    return '';
+  }
+  return activePower.type;
+}
+
+// Checkpoint & Timer State
+let currentCheckpoint = 0;
+let spawnPos = V(0, 0, 0);
+let climbStartTime = performance.now();
+let summitReached = false;
+let snapTurnLock = false;
+let desktopMode = false;
+let desktopYaw = 0;
+let desktopPitch = 0;
+let desktopOnGround = false;
+const keysDown = new Set();
+
+function resetToCheckpoint(toBase = false) {
+  if (toBase) {
+    currentCheckpoint = 0;
+    spawnPos.set(0, 0, 0);
+    climbStartTime = performance.now();
+    summitReached = false;
+    checkpoints.forEach(cp => {
+      cp.activated = false;
+      cp.ringMat.color.set('#38bdf8');
+      cp.flagMat.color.set('#38bdf8');
+      cp.beamMat.opacity = 0;
+    });
+    showToast('Returned to Base Camp');
+  } else {
+    showToast(currentCheckpoint ? `Respawned at Checkpoint ${currentCheckpoint}` : 'Respawned at Base Camp');
+  }
+  rig.position.copy(spawnPos);
+  if (desktopMode) rig.position.y += 1.6;
+  vel.set(0, 0, 0);
+  hands.forEach(h => { h.anchor = null; h.prevTarget.copy(spawnPos); });
+}
+
+// Collision check returning closest surface push point + material type
+function contact(p, r) {
+  let closest = null;
+  let bestDepth = -1;
+  let bestMat = 'rock';
+  for (let i = 0; i < boxes.length; i++) {
+    const entry = boxes[i];
+    const b = entry.box;
+    // Quick broadphase AABB reject
+    if (p.x < b.min.x - r || p.x > b.max.x + r ||
+        p.y < b.min.y - r || p.y > b.max.y + r ||
+        p.z < b.min.z - r || p.z > b.max.z + r) continue;
+
+    const q = b.clampPoint(p, V());
+    const dist = q.distanceTo(p);
+    if (dist >= r) continue;
+    const depth = r - dist;
+    if (depth > bestDepth) {
+      bestDepth = depth;
+      bestMat = entry.matType;
+      if (dist > 1e-4) {
+        closest = q.add(p.clone().sub(q).setLength(r));
+      } else {
+        let minEdge = 1e9, out = p.clone();
+        for (const k of ['x', 'y', 'z']) {
+          for (const [edge, s] of [[b.min[k], -1], [b.max[k], 1]]) {
+            const d = Math.abs(p[k] - edge);
+            if (d < minEdge) { minEdge = d; out = p.clone(); out[k] = edge + s * r; }
+          }
+        }
+        closest = out;
+      }
+    }
+  }
+  return closest ? { point: closest, matType: bestMat } : null;
+}
+
+// Sub-stepped swept collision check to prevent hand tunneling on fast Gorilla Tag swings!
+function sweptContact(prev, curr, r) {
+  const dist = prev.distanceTo(curr);
+  const steps = dist > 0.08 ? clamp(Math.ceil(dist / 0.06), 2, 6) : 1;
+  for (let s = 1; s <= steps; s++) {
+    const p = V().lerpVectors(prev, curr, s / steps);
+    const hit = contact(p, r);
+    if (hit) return hit;
   }
   return null;
 }
-function reset(){ rig.position.set(0,0,0); vel.set(0,0,0); hands.forEach(h => h.anchor = null); }
 
-function move(dt){
+function handleVRKeyPoke(handWorldPos, handObj) {
+  const now = performance.now();
+  for (const k of termKeys3D) {
+    if (k.cooldown > now) continue;
+    const kp = k.mesh.getWorldPosition(V());
+    if (handWorldPos.distanceTo(kp) < 0.14) {
+      k.cooldown = now + 260;
+      k.mesh.position.z = k.baseZ - 0.04;
+      setTimeout(() => { k.mesh.position.z = k.baseZ; }, 90);
+      handObj.pad?.hapticActuators?.[0]?.pulse(0.35, 22);
+      pressVirtualKey(k.label);
+    }
+  }
+}
+
+function moveVR(dt) {
   rig.updateMatrixWorld(true);
+  const pwr = getActivePowerType();
+  const grabRad = pwr === 'magnet' ? BASE_RAD * 1.55 : BASE_RAD;
+  const speedMult = pwr === 'speed' ? 1.45 : 1.0;
+  const jumpMult = pwr === 'jump' ? 1.38 : 1.0;
+  const gravMult = pwr === 'feather' ? 0.42 : pwr === 'jump' ? 0.72 : 1.0;
+  const maxFall = pwr === 'feather' ? 4.2 : 18.0;
+
+  // Comfort Snap Turning on right thumbstick
+  const rPad = rightHandObj.pad;
+  if (rPad && rPad.axes && rPad.axes.length >= 4) {
+    const tx = rPad.axes[2];
+    if (Math.abs(tx) > 0.65 && !snapTurnLock) {
+      snapTurnLock = true;
+      const headW = camera.getWorldPosition(V());
+      const angle = tx > 0 ? -Math.PI / 6 : Math.PI / 6;
+      const offset = rig.position.clone().sub(headW);
+      offset.applyAxisAngle(V(0, 1, 0), angle);
+      rig.position.copy(headW).add(offset);
+      rig.rotation.y += angle;
+      rig.updateMatrixWorld(true);
+    } else if (Math.abs(tx) < 0.25) {
+      snapTurnLock = false;
+    }
+  }
+
   const headPos = camera.getWorldPosition(V());
-  const move = V(); let n = 0;
-  for(const h of hands){
-    const target = h.c.getWorldPosition(V()).sub(headPos).multiplyScalar(ARM).add(headPos);
-    const hit = contact(target, RAD);
-    if(hit || (h.grip && h.anchor)){
-      if(!h.anchor){
-        h.anchor = hit; h.pad?.hapticActuators?.[0]?.pulse(.4,30);
+  const deltaMove = V();
+  let anchoredCount = 0;
+
+  for (const h of hands) {
+    if (!h.c) continue;
+    const rawHand = h.c.getWorldPosition(V());
+    const target = rawHand.clone().sub(headPos).multiplyScalar(ARM).add(headPos);
+    handleVRKeyPoke(target, h);
+
+    const hit = sweptContact(h.prevTarget.lengthSq() > 0 ? h.prevTarget : target, target, grabRad);
+    if (hit || (h.grip && h.anchor)) {
+      if (!h.anchor && hit) {
+        h.anchor = hit.point;
+        h.onIce = hit.matType === 'ice';
+        const impact = clamp(vel.length() / 8, 0.2, 0.9);
+        sfx.grab(hit.matType, impact);
+        h.pad?.hapticActuators?.[0]?.pulse(0.45, 30);
       }
-      move.add(h.anchor.clone().sub(target)); n++;
-    } else h.anchor = null;
-    h.mesh.position.copy(h.anchor || target);
-    h.c.getWorldQuaternion(h.mesh.quaternion);
+      // Ice gently slips unless holding grip or Iron Grip power-up is active
+      if (h.onIce && !h.grip && pwr !== 'magnet' && h.anchor) {
+        h.anchor.x += vel.x * dt * 0.25;
+        h.anchor.z += vel.z * dt * 0.25;
+      }
+      deltaMove.add(h.anchor.clone().sub(target));
+      anchoredCount++;
+    } else {
+      h.anchor = null;
+      h.onIce = false;
+    }
+
+    h.prevTarget.copy(target);
+    h.mesh.group.position.copy(h.anchor || target);
+    h.c.getWorldQuaternion(h.mesh.group.quaternion);
+    animateHandPose(h.mesh, Boolean(h.grip || h.anchor));
+    h.mesh.aura.material.opacity = pwr ? 0.5 : 0;
+    if (pwr) h.mesh.aura.material.color.set(POWER_INFO[pwr].color);
   }
-  if(n){
-    move.divideScalar(n);
-    vel.lerp(move.clone().divideScalar(dt), .35).clampLength(0,7);
+
+  if (anchoredCount > 0) {
+    deltaMove.divideScalar(anchoredCount);
+    const instantVel = deltaMove.clone().divideScalar(dt);
+    instantVel.x *= speedMult;
+    instantVel.z *= speedMult;
+    if (instantVel.y > 0) instantVel.y *= jumpMult;
+    vel.lerp(instantVel, 0.4).clampLength(0, 9.2 * speedMult);
   } else {
-    vel.y -= 9.8*dt; vel.clampLength(0,15);
-    move.copy(vel).multiplyScalar(dt);
+    vel.y -= 5.8 * gravMult * dt;
+    if (vel.y < -maxFall) vel.y = -maxFall;
+    vel.clampLength(0, 20);
+    deltaMove.copy(vel).multiplyScalar(dt);
   }
-  rig.position.add(move);
-  // keep head and body out of the rock
-  for(const [drop,r] of [[0,.18],[.45,.2]]){
-    const p = headPos.clone().add(move); p.y -= drop;
-    const out = contact(p, r);
-    if(out){
-      const push = out.sub(p); rig.position.add(push);
-      const norm = push.clone().normalize(), into = vel.dot(norm);
-      if(into < 0) vel.addScaledVector(norm, -into);
+
+  rig.position.add(deltaMove);
+
+  // Head & Body anti-clip resolution
+  for (const [drop, r] of [[0, 0.19], [0.46, 0.22]]) {
+    const p = headPos.clone().add(deltaMove);
+    p.y -= drop;
+    const hit = contact(p, r);
+    if (hit) {
+      const push = hit.point.sub(p);
+      rig.position.add(push);
+      const norm = push.clone().normalize();
+      const into = vel.dot(norm);
+      if (into < 0) vel.addScaledVector(norm, -into);
     }
   }
-  if(rig.position.y < -10 || hands[1].pad?.buttons[4]?.pressed) reset();
+
+  // Right A button (button 4) resets to checkpoint
+  if (rPad?.buttons?.[4]?.pressed) {
+    resetToCheckpoint(false);
+  }
 }
 
-// Multiplayer
-const others = new Map(); let ws, last = 0;
-function connect(){
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onmessage = e => {
-    const d = JSON.parse(e.data); let o = others.get(d.id);
-    if(d.gone){ if(o){ scene.remove(o.g); others.delete(d.id); } return; }
-    if(!o) others.set(d.id, o = critter(`hsl(${d.id*67%360},70%,55%)`));
-    o.head.position.fromArray(d.h); o.body.position.fromArray(d.h).y -= .4;
-    o.l.position.fromArray(d.l); o.r.position.fromArray(d.r);
-  };
-  ws.onclose = () => setTimeout(connect, 2000);
-}
-connect();
+function moveDesktop(dt) {
+  const pwr = getActivePowerType();
+  const speedMult = (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') ? 1.55 : 1.0) * (pwr === 'speed' ? 1.45 : 1.0);
+  const jumpVel = 10.4 * (pwr === 'jump' ? 1.32 : 1.0);
+  const gravMult = pwr === 'feather' ? 0.42 : pwr === 'jump' ? 0.72 : 1.0;
+  const maxFall = pwr === 'feather' ? 4.2 : 18.0;
 
-const btn = document.getElementById('go'), msg = document.getElementById('msg');
-btn.onclick = async () => {
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = desktopYaw;
+  camera.rotation.x = desktopPitch;
+
+  const fwd = V(-Math.sin(desktopYaw), 0, -Math.cos(desktopYaw));
+  const right = V(Math.cos(desktopYaw), 0, -Math.sin(desktopYaw));
+  const wish = V();
+  if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) wish.add(fwd);
+  if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) wish.sub(fwd);
+  if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) wish.add(right);
+  if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) wish.sub(right);
+  if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(6.4 * speedMult);
+
+  vel.x += (wish.x - vel.x) * Math.min(1, dt * 10);
+  vel.z += (wish.z - vel.z) * Math.min(1, dt * 10);
+
+  if (keysDown.has('Space') && desktopOnGround) {
+    vel.y = jumpVel;
+    desktopOnGround = false;
+    sfx.grab('rock', 0.45);
+  }
+  vel.y -= 10.8 * gravMult * dt;
+  if (vel.y < -maxFall) vel.y = -maxFall;
+
+  rig.position.addScaledVector(vel, dt);
+  desktopOnGround = false;
+
+  // Body collision resolve
+  for (const [drop, r] of [[0, 0.35], [0.95, 0.42]]) {
+    const p = rig.position.clone();
+    p.y -= drop;
+    const hit = contact(p, r);
+    if (hit) {
+      const push = hit.point.sub(p);
+      rig.position.add(push);
+      const norm = push.clone().normalize();
+      if (norm.y > 0.55) desktopOnGround = true;
+      const into = vel.dot(norm);
+      if (into < 0) vel.addScaledVector(norm, -into);
+    }
+  }
+  // Hide local VR hand spheres in desktop explore mode
+  hands.forEach(h => { h.mesh.group.visible = false; });
+}
+
+// Check power-ups, checkpoints, fall respawn, and summit!
+function checkWorldTriggers() {
+  const p = camera.getWorldPosition(V());
+  const now = performance.now();
+
+  // Power-ups
+  for (const pu of powerups) {
+    if (!pu.active && now >= pu.respawnAt) {
+      pu.active = true;
+      pu.mesh.visible = true;
+    }
+    if (pu.active && p.distanceTo(pu.basePos) < 1.85) {
+      pu.active = false;
+      pu.mesh.visible = false;
+      pu.respawnAt = now + 12000;
+      givePower(pu.type);
+    }
+  }
+
+  // Checkpoints
+  for (const cp of checkpoints) {
+    if (!cp.activated && p.distanceTo(cp.triggerPos) < 2.8) {
+      cp.activated = true;
+      currentCheckpoint = Math.max(currentCheckpoint, cp.idx);
+      spawnPos.copy(cp.pos);
+      cp.ringMat.color.set('#34d399');
+      cp.ringMat.emissive.set('#059669');
+      cp.flagMat.color.set('#34d399');
+      cp.beamMat.opacity = 0.25;
+      sfx.checkpoint();
+      showToast(`Checkpoint ${cp.idx}: ${cp.label}!`);
+    }
+  }
+
+  // Summit celebration!
+  if (!summitReached && p.y >= SUMMIT_Y - 1.2 && p.distanceTo(V(0, 92, -152.5)) < 8.5) {
+    summitReached = true;
+    const secs = Math.floor((performance.now() - climbStartTime) / 1000);
+    const m = Math.floor(secs / 60), s = String(secs % 60).padStart(2, '0');
+    sfx.summit();
+    triggerFireworks(V(0, 92, -152.5));
+    showToast(`SUMMIT REACHED IN ${m}:${s}!`);
+  }
+
+  // Safe fall respawn (never get trapped in ravines!)
+  const minSafeY = currentCheckpoint > 0 ? Math.max(-18, spawnPos.y - 26) : -14;
+  if (rig.position.y < minSafeY) {
+    resetToCheckpoint(false);
+  }
+}
+
+function getZoneName(y) {
+  if (y < 15.5) return 'Base Camp';
+  if (y < 33.5) return 'Whispering Ravine';
+  if (y < 53.5) return 'Redstone Cliffs';
+  if (y < 73.5) return 'Glacier Ridge';
+  if (y < 90.0) return 'Crown Peak';
+  return 'SUMMIT!';
+}
+
+// ============================================================
+// 10. MULTIPLAYER WEBSOCKET WITH ROOM CODES
+// ============================================================
+const others = new Map();
+let ws = null;
+let lastSend = 0;
+
+function clearOthers() {
+  for (const o of others.values()) scene.remove(o.g);
+  others.clear();
+}
+
+function updateRoomUI() {
+  document.getElementById('chipRoom').textContent = `ROOM: ${currentRoom}`;
+  document.getElementById('chipCount').textContent = `(${roomPlayerCount})`;
+  document.getElementById('termPlayers').textContent = `PLAYERS: ${roomPlayerCount}`;
+  document.getElementById('termCodeDisplay').textContent = typedRoomBuffer || '_';
+  document.getElementById('termStatus').textContent = wsConnected ? 'ONLINE • CONNECTED' : 'RECONNECTING...';
+  const dot = document.getElementById('wsDot');
+  if (wsConnected) dot.classList.remove('off'); else dot.classList.add('off');
+  redrawTermScreen();
+}
+
+function joinRoomCode(code) {
+  const clean = (code || 'PUBLIC').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'PUBLIC';
+  currentRoom = clean;
+  typedRoomBuffer = clean;
+  safeStorage.set('ss_room', clean);
+  clearOthers();
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: 'join', room: clean, name: playerName, col: playerColor }));
+  }
+  updateRoomUI();
+  showToast(`Joined Room: ${clean}`);
+}
+
+function connectWS() {
+  if (location.protocol === 'file:') {
+    updateRoomUI();
+    return;
+  }
   try {
-    const s = await navigator.xr.requestSession('immersive-vr', {requiredFeatures:['local-floor']});
-    reset(); await renderer.xr.setSession(s);
-    s.addEventListener('end', reset);
-  } catch { msg.textContent = 'VR did not start. Open this page over https in your headset browser.'; }
-};
-const clock = new THREE.Clock();
-renderer.setAnimationLoop(t => {
-  const dt = Math.min(clock.getDelta(), .033);
-  if(renderer.xr.isPresenting){
-    if(dt > 0) move(dt);
-    if(ws.readyState === 1 && t - last > 66){
-      last = t;
-      const at = o => o.getWorldPosition(V()).toArray();
-      ws.send(JSON.stringify({h:at(camera), l:at(hands[0].mesh), r:at(hands[1].mesh)}));
-    }
-  } else {
-    camera.position.set(Math.sin(t/8000)*30, 18, -18 + Math.cos(t/8000)*30);
-    camera.lookAt(0,9,-18);
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  } catch {
+    setTimeout(connectWS, 3000);
+    return;
   }
+  ws.onopen = () => {
+    wsConnected = true;
+    ws.send(JSON.stringify({ type: 'join', room: currentRoom, name: playerName, col: playerColor }));
+    updateRoomUI();
+  };
+  ws.onmessage = e => {
+    let d;
+    try { d = JSON.parse(e.data); } catch { return; }
+    if (d.type === 'room_ack' || d.type === 'room_count') {
+      if (typeof d.count === 'number') roomPlayerCount = d.count;
+      updateRoomUI();
+      return;
+    }
+    if (d.type === 'room_full') {
+      showToast(`Room ${d.room} is full!`);
+      return;
+    }
+    if (d.gone) {
+      const o = others.get(d.id);
+      if (o) { scene.remove(o.g); others.delete(d.id); }
+      return;
+    }
+    if (!Array.isArray(d.h) || !Array.isArray(d.l) || !Array.isArray(d.r)) return;
+    let o = others.get(d.id);
+    if (!o) {
+      o = createMonkey(d.col || `hsl(${d.id * 67 % 360},65%,45%)`, d.name || 'MONKE');
+      others.set(d.id, o);
+    }
+    if (d.col) o.furMat.color.set(d.col);
+    const hp = V().fromArray(d.h);
+    const lp = V().fromArray(d.l);
+    const rp = V().fromArray(d.r);
+
+    o.head.position.copy(hp);
+    o.head.rotation.set(d.pitch || 0, d.yaw || 0, 0, 'YXZ');
+    o.body.position.set(hp.x, hp.y - 0.39, hp.z);
+    o.body.rotation.y = d.yaw || 0;
+
+    // Articulated shoulders -> hands
+    const shL = V(-0.22, -0.22, 0).applyAxisAngle(V(0, 1, 0), d.yaw || 0).add(hp);
+    const shR = V(0.22, -0.22, 0).applyAxisAngle(V(0, 1, 0), d.yaw || 0).add(hp);
+    alignSegment(o.armL, shL, lp);
+    alignSegment(o.armR, shR, rp);
+
+    o.handL.group.position.copy(lp);
+    o.handR.group.position.copy(rp);
+    animateHandPose(o.handL, Boolean(d.gripL));
+    animateHandPose(o.handR, Boolean(d.gripR));
+
+    const pInfo = d.power && POWER_INFO[d.power];
+    o.handL.aura.material.opacity = pInfo ? 0.55 : 0;
+    o.handR.aura.material.opacity = pInfo ? 0.55 : 0;
+    if (pInfo) {
+      o.handL.aura.material.color.set(pInfo.color);
+      o.handR.aura.material.color.set(pInfo.color);
+    }
+  };
+  ws.onclose = () => {
+    wsConnected = false;
+    updateRoomUI();
+    setTimeout(connectWS, 2500);
+  };
+}
+connectWS();
+
+// ============================================================
+// 11. UI & GORILLA TAG KEYBOARD HANDLERS
+// ============================================================
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+function showToast(txt) {
+  toastEl.textContent = txt;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
+
+function pressVirtualKey(label) {
+  sfx.init();
+  sfx.keyClick();
+  if (label === '<' || label === 'BKSP') {
+    typedRoomBuffer = typedRoomBuffer.slice(0, -1);
+  } else if (label === 'CLR') {
+    typedRoomBuffer = '';
+  } else if (label === 'GO' || label === 'ENTER') {
+    joinRoomCode(typedRoomBuffer || 'PUBLIC');
+  } else if (typedRoomBuffer.length < 12 && /^[A-Z0-9]$/.test(label)) {
+    typedRoomBuffer += label;
+  }
+  updateRoomUI();
+}
+
+// Build On-Screen Gorilla Tag Keyboard
+const kbGrid = document.getElementById('kbGrid');
+const KEYS = [
+  '1','2','3','4','5','6','7','8','9','0',
+  'Q','W','E','R','T','Y','U','I','O','P',
+  'A','S','D','F','G','H','J','K','L','BKSP',
+  'Z','X','C','V','B','N','M','CLR','ENTER'
+];
+KEYS.forEach(k => {
+  const b = document.createElement('div');
+  b.className = 'kb-key' + (k === 'BKSP' ? ' wide' : k === 'CLR' ? ' clr' : k === 'ENTER' ? ' enter' : '');
+  b.textContent = k === 'BKSP' ? 'DEL' : k;
+  b.onclick = () => pressVirtualKey(k);
+  kbGrid.appendChild(b);
+});
+
+// Quick room buttons
+document.querySelectorAll('.quick-rooms button').forEach(btn => {
+  btn.onclick = () => { sfx.init(); sfx.keyClick(); joinRoomCode(btn.dataset.room); };
+});
+
+// Name & monkey color picker
+const nameInput = document.getElementById('nameInput');
+nameInput.value = playerName;
+nameInput.onchange = () => {
+  playerName = nameInput.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12) || 'MONKE';
+  nameInput.value = playerName;
+  safeStorage.set('ss_name', playerName);
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'join', room: currentRoom, name: playerName, col: playerColor }));
+};
+
+const swatchesEl = document.getElementById('swatches');
+MONKEY_COLORS.forEach(col => {
+  const sw = document.createElement('button');
+  sw.className = 'swatch' + (col === playerColor ? ' sel' : '');
+  sw.style.background = col;
+  sw.onclick = () => {
+    playerColor = col;
+    localFurMat.color.set(col);
+    safeStorage.set('ss_col', col);
+    swatchesEl.querySelectorAll('.swatch').forEach(el => el.classList.remove('sel'));
+    sw.classList.add('sel');
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'join', room: currentRoom, name: playerName, col: playerColor }));
+  };
+  swatchesEl.appendChild(sw);
+});
+
+const roomModal = document.getElementById('roomModal');
+const toggleModal = open => {
+  sfx.init();
+  roomModal.classList.toggle('open', open);
+  if (open && document.pointerLockElement) document.exitPointerLock();
+  updateRoomUI();
+};
+document.getElementById('btnRoom').onclick = () => toggleModal(true);
+document.getElementById('roomChip').onclick = () => toggleModal(true);
+document.getElementById('closeModal').onclick = () => toggleModal(false);
+
+document.getElementById('btnReset').onclick = () => { sfx.init(); resetToCheckpoint(true); };
+document.getElementById('btnMute').onclick = e => {
+  sfx.init();
+  sfx.muted = !sfx.muted;
+  e.target.textContent = sfx.muted ? 'SFX Off' : 'SFX On';
+};
+
+// Enter VR
+document.getElementById('btnVR').onclick = async () => {
+  sfx.init();
+  try {
+    desktopMode = false;
+    hands.forEach(h => { h.mesh.group.visible = true; });
+    const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] });
+    resetToCheckpoint(true);
+    await renderer.xr.setSession(s);
+    s.addEventListener('end', () => resetToCheckpoint(false));
+  } catch {
+    document.getElementById('msg').textContent = 'VR did not start. Use HTTPS in Meta Quest 3 browser, or click Explore PC.';
+  }
+};
+
+// Explore PC (non-VR playable mode for testing!)
+document.getElementById('btnDesktop').onclick = e => {
+  sfx.init();
+  desktopMode = !desktopMode;
+  e.target.textContent = desktopMode ? 'Orbit View' : 'Explore PC';
+  document.getElementById('desktopHint').classList.toggle('show', desktopMode);
+  document.getElementById('crosshair').classList.toggle('show', desktopMode);
+  if (desktopMode) {
+    rig.position.copy(spawnPos);
+    rig.position.y += 1.7;
+    vel.set(0, 0, 0);
+    desktopYaw = 0; desktopPitch = 0;
+    camera.position.set(0, 0, 0);
+    showToast('PC Explore active! WASD + Space + Mouse');
+  } else {
+    hands.forEach(h => { h.mesh.group.visible = true; });
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+};
+
+// Mouse look (both Pointer Lock AND click-drag fallback!)
+let isDragging = false;
+renderer.domElement.addEventListener('mousedown', () => {
+  if (!desktopMode || roomModal.classList.contains('open')) return;
+  isDragging = true;
+  if (renderer.domElement.requestPointerLock) renderer.domElement.requestPointerLock();
+});
+addEventListener('mouseup', () => { isDragging = false; });
+addEventListener('mousemove', e => {
+  if (!desktopMode || roomModal.classList.contains('open')) return;
+  if (document.pointerLockElement === renderer.domElement || isDragging) {
+    desktopYaw -= e.movementX * 0.0028;
+    desktopPitch = clamp(desktopPitch - e.movementY * 0.0028, -1.45, 1.45);
+  }
+});
+
+// Keyboard shortcuts (works for typing in Room Modal too!)
+addEventListener('keydown', e => {
+  if (roomModal.classList.contains('open')) {
+    if (e.key === 'Escape') toggleModal(false);
+    else if (e.key === 'Backspace') pressVirtualKey('BKSP');
+    else if (e.key === 'Enter') pressVirtualKey('ENTER');
+    else if (/^[a-zA-Z0-9]$/.test(e.key) && document.activeElement !== nameInput) {
+      pressVirtualKey(e.key.toUpperCase());
+    }
+    return;
+  }
+  if (e.code === 'KeyK') { toggleModal(true); return; }
+  if (e.code === 'KeyR' && desktopMode) { resetToCheckpoint(false); return; }
+  keysDown.add(e.code);
+});
+addEventListener('keyup', e => keysDown.delete(e.code));
+
+// ============================================================
+// 12. MAIN ANIMATION LOOP
+// ============================================================
+const clock = new THREE.Clock();
+let hudTick = 0;
+
+renderer.setAnimationLoop(t => {
+  const dt = Math.min(clock.getDelta() || 0.016, 0.033);
+
+  if (renderer.xr.isPresenting) {
+    moveVR(dt);
+    checkWorldTriggers();
+  } else if (desktopMode) {
+    moveDesktop(dt);
+    checkWorldTriggers();
+  } else {
+    // Cinematic orbiting preview showcasing the whole massive 92m mountain!
+    const ang = t / 11000;
+    const targetY = 38 + Math.sin(t / 14000) * 24;
+    camera.position.set(Math.sin(ang) * 72, targetY, -68 + Math.cos(ang) * 86);
+    camera.lookAt(0, targetY * 0.72, -74);
+  }
+
+  // Send multiplayer state (~15Hz)
+  if (ws && ws.readyState === 1 && (renderer.xr.isPresenting || desktopMode) && t - lastSend > 66) {
+    lastSend = t;
+    const headW = camera.getWorldPosition(V());
+    const eul = new THREE.Euler().setFromQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()), 'YXZ');
+    const lW = desktopMode
+      ? headW.clone().add(V(-0.35, -0.35, -0.45).applyAxisAngle(V(0, 1, 0), desktopYaw))
+      : leftHandObj.mesh.group.getWorldPosition(V());
+    const rW = desktopMode
+      ? headW.clone().add(V(0.35, -0.35, -0.45).applyAxisAngle(V(0, 1, 0), desktopYaw))
+      : rightHandObj.mesh.group.getWorldPosition(V());
+    ws.send(JSON.stringify({
+      h: [headW.x, headW.y, headW.z],
+      l: [lW.x, lW.y, lW.z],
+      r: [rW.x, rW.y, rW.z],
+      yaw: eul.y,
+      pitch: eul.x,
+      gripL: leftHandObj.grip,
+      gripR: rightHandObj.grip,
+      col: playerColor,
+      name: playerName,
+      power: getActivePowerType(),
+      summit: summitReached
+    }));
+  }
+
+  // Animate power-up orbs
+  for (let i = 0; i < powerups.length; i++) {
+    const pu = powerups[i];
+    if (!pu.active) continue;
+    pu.mesh.position.y = pu.basePos.y + Math.sin(t * 0.003 + i) * 0.25;
+    pu.core.rotation.y += dt * 1.8;
+    pu.core.rotation.x += dt * 0.9;
+    pu.ring.rotation.z -= dt * 1.6;
+    pu.ring.rotation.x = Math.sin(t * 0.002 + i) * 0.6;
+  }
+
+  // Animate flags waving in alpine wind
+  for (const flag of animatedFlags) {
+    flag.rotation.y = Math.sin(t * 0.004 + flag.position.y) * 0.24;
+  }
+
+  // Animate clouds drifting
+  for (const c of clouds) {
+    c.position.x += c.userData.speed * dt;
+    if (c.position.x > 110) c.position.x = -110;
+  }
+
+  // Animate monkey tails swaying gently
+  for (const o of others.values()) {
+    o.tail.rotation.z = Math.sin(t * 0.004 + o.head.position.x) * 0.22;
+  }
+
+  // Flicker base camp fire
+  flame.scale.y = 0.85 + Math.sin(t * 0.018) * 0.22;
+  fireLight.intensity = 1.25 + Math.sin(t * 0.022) * 0.35;
+
+  // Snow / atmospheric particles around player
+  const camP = camera.getWorldPosition(V());
+  snowPoints.position.set(camP.x, camP.y, camP.z);
+  const sp = snowGeo.attributes.position.array;
+  const snowIntensity = clamp((camP.y - 25) / 45, 0.2, 1.0);
+  snowMat.opacity = snowIntensity * 0.72;
+  for (let i = 0; i < SNOW_COUNT; i++) {
+    sp[i * 3 + 1] -= (1.1 + snowIntensity * 2.2) * dt;
+    sp[i * 3] += Math.sin(t * 0.001 + i) * dt * 0.6;
+    if (sp[i * 3 + 1] < -14) sp[i * 3 + 1] = 14;
+  }
+  snowGeo.attributes.position.needsUpdate = true;
+
+  // Fireworks decay
+  if (burstLife > 0) {
+    burstLife -= dt;
+    const bp = burstGeo.attributes.position.array;
+    for (let i = 0; i < BURST_COUNT; i++) {
+      burstVel[i].y -= 6.5 * dt;
+      bp[i * 3] += burstVel[i].x * dt;
+      bp[i * 3 + 1] += burstVel[i].y * dt;
+      bp[i * 3 + 2] += burstVel[i].z * dt;
+    }
+    burstGeo.attributes.position.needsUpdate = true;
+    burstMat.opacity = clamp(burstLife / 3.0, 0, 1);
+  }
+
+  // Altitude-reactive atmosphere & wind
+  const alt = Math.max(0, camP.y);
+  sfx.updateWind(alt);
+  const fogFactor = clamp(alt / SUMMIT_Y, 0, 1);
+  scene.fog.color.setRGB(
+    0.61 - fogFactor * 0.08,
+    0.80 + fogFactor * 0.02,
+    0.90 + fogFactor * 0.06
+  );
+
+  // Update compact HUD every ~120ms
+  if (t - hudTick > 120) {
+    hudTick = t;
+    document.getElementById('stAlt').textContent = `${alt.toFixed(1)} m`;
+    document.getElementById('stZone').textContent = getZoneName(alt);
+    document.getElementById('stCp').textContent = `${currentCheckpoint} / 4`;
+    const secs = Math.floor((performance.now() - climbStartTime) / 1000);
+    document.getElementById('stTime').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+
+    const pwrBar = document.getElementById('powerBar');
+    const pwrType = getActivePowerType();
+    if (pwrType) {
+      const info = POWER_INFO[pwrType];
+      const rem = Math.max(0, (activePower.expiresAt - performance.now()) / 1000);
+      pwrBar.classList.add('active');
+      document.getElementById('powerLabel').textContent = info.label;
+      document.getElementById('powerSec').textContent = `${rem.toFixed(1)}s`;
+      const fill = document.getElementById('powerFill');
+      fill.style.width = `${(rem / activePower.duration) * 100}%`;
+      fill.style.background = info.color;
+    } else {
+      pwrBar.classList.remove('active');
+    }
+  }
+
   renderer.render(scene, camera);
 });
-renderer.xr.addEventListener('sessionstart', () => { camera.position.set(0,0,0); camera.rotation.set(0,0,0); });
-addEventListener('resize', () => { if(renderer.xr.isPresenting) return; camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+renderer.xr.addEventListener('sessionstart', () => {
+  camera.position.set(0, 0, 0);
+  camera.rotation.set(0, 0, 0);
+  hands.forEach(h => { h.mesh.group.visible = true; });
+});
+
+addEventListener('resize', () => {
+  if (renderer.xr.isPresenting) return;
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+updateRoomUI();
+})();
 </script>
+</body>
+</html>

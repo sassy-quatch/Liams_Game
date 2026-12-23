@@ -1,1 +1,12 @@
-{"name":"summit-scramble","version":"1.0.0","scripts":{"start":"node server.js"},"dependencies":{"ws":"8.18.0"}}
+{
+  "name": "summit-scramble",
+  "version": "2.0.0",
+  "description": "Realistic WebXR multiplayer monkey mountain climbing game with Gorilla Tag movement, ravine gaps, power-ups, and room codes.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --check server.js"
+  },
+  "dependencies": {
+    "ws": "8.23.1"
+  }
+}
