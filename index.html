@@ -157,16 +157,26 @@
 
 <div id="hud">
   <h1>Summit Scramble</h1>
-  <div class="sub">Monkey climb to the Crown Peak (92m). Push off rock, hold grip to hang, leap ravines!</div>
+  <div class="sub">Walk &amp; jump up the 220m peak! Eat burgers for speed. Use <b>Ice Picks (P)</b> on steep ice walls!</div>
   <div class="btn-row">
     <button id="btnVR" class="primary">Enter VR</button>
     <button id="btnDesktop" class="secondary">Explore PC</button>
   </div>
-  <div class="btn-row" style="margin-bottom:0;">
-    <button id="btnRoom" style="flex:1;">Room Keyboard (K)</button>
-    <button id="btnReset">Base</button>
-    <button id="btnMute" title="Toggle Sound">SFX On</button>
+  <div class="btn-row" style="margin-bottom:8px;gap:5px;">
+    <button id="btnRoom" style="flex:1.1;font-size:11px;">Room (K)</button>
+    <button id="btnPicks" style="flex:1.2;font-size:11px;background:#0369a1;color:#e0f2fe;border-color:#38bdf8;">Picks Off (P)</button>
+    <button id="btnReset" style="font-size:11px;padding:9px 7px;">Base</button>
   </div>
+  <div class="btn-row" style="margin-bottom:8px;gap:5px;">
+    <button id="btnMute" style="flex:1;font-size:11px;padding:7px 6px;" title="Toggle SFX">SFX On</button>
+    <button id="btnMusic" style="flex:1;font-size:11px;padding:7px 6px;" title="Toggle Music">Music On</button>
+  </div>
+  <div class="btn-row" style="margin-bottom:0;gap:5px;" id="modeRow">
+    <button data-mode="classic" style="flex:1;font-size:11px;padding:7px 4px;background:#ffcf33;color:#111827;border-color:#eab308;">Classic</button>
+    <button data-mode="monsters" style="flex:1;font-size:11px;padding:7px 4px;">Monsters</button>
+    <button data-mode="lava" style="flex:1;font-size:11px;padding:7px 4px;">Lava</button>
+  </div>
+  <div id="modeBanner" style="display:none;margin-top:7px;padding:5px 8px;border-radius:7px;font-size:11px;font-weight:700;text-align:center;background:rgba(153,27,27,0.72);border:1px solid #f87171;color:#fecaca;"></div>
   <div class="stat-grid">
     <div class="stat"><div class="k">Altitude</div><div class="v" id="stAlt">0.0 m</div></div>
     <div class="stat"><div class="k">Zone</div><div class="v" id="stZone">Base Camp</div></div>
@@ -233,7 +243,7 @@
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const MONKEY_COLORS = ['#8d5a3b', '#4a5568', '#c27c4e', '#2d3748', '#b91c1c', '#e2e8f0', '#d97706', '#2f855a'];
-const SUMMIT_Y = 92;
+const SUMMIT_Y = 220;
 
 const safeStorage = {
   get(k, fallback) {
@@ -271,6 +281,7 @@ class SoundEngine {
       if (!AC) return;
       this.ctx = new AC();
       this._startWind();
+      this.startMusic();
     } catch {}
   }
   _startWind() {
@@ -357,6 +368,68 @@ class SoundEngine {
   summit() {
     const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     notes.forEach((n, idx) => setTimeout(() => this.tone(n, 0.45, 'triangle', 0.13), idx * 100));
+  }
+  chomp() {
+    this.grab('wood', 0.65);
+    this.tone(240, 0.08, 'triangle', 0.14, 150);
+    setTimeout(() => { this.grab('wood', 0.55); this.tone(290, 0.08, 'triangle', 0.12, 180); }, 110);
+    setTimeout(() => this.tone(523.25, 0.18, 'sine', 0.11, 783.99), 210);
+  }
+  icePick() {
+    this.grab('ice', 0.85);
+    this.tone(1850, 0.06, 'square', 0.08, 920);
+  }
+  startMusic() {
+    if (this.musicTimer) return;
+    this.musicMuted = this.musicMuted ?? false;
+    this.musicStep = 0;
+    const classicSeq = [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 392.00, 440.00, 523.25, 392.00, 329.63];
+    const monsterSeq = [110.00, 110.00, 116.54, 110.00, 98.00, 98.00, 103.83, 98.00];
+    const lavaSeq = [146.83, 174.61, 220.00, 174.61, 164.81, 196.00, 246.94, 196.00];
+    this.musicTimer = setInterval(() => {
+      if (!this.ctx || this.musicMuted || this.ctx.state !== 'running') return;
+      const mode = (typeof gameMode !== 'undefined') ? gameMode : 'classic';
+      const now = this.ctx.currentTime;
+      const seq = mode === 'monsters' ? monsterSeq : mode === 'lava' ? lavaSeq : classicSeq;
+      const freq = seq[this.musicStep % seq.length];
+      this.musicStep++;
+
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      if (mode === 'classic') {
+        osc.type = 'triangle';
+        flt.frequency.value = 1100;
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.042, now + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+        osc.frequency.setValueAtTime(freq, now);
+        osc.connect(flt).connect(g).connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.5);
+        // Gentle warm bass pad every 4 notes
+        if (this.musicStep % 4 === 1) {
+          const pad = this.ctx.createOscillator();
+          const pg = this.ctx.createGain();
+          pad.type = 'sine';
+          pad.frequency.setValueAtTime(freq * 0.5, now);
+          pg.gain.setValueAtTime(0.001, now);
+          pg.gain.linearRampToValueAtTime(0.028, now + 0.25);
+          pg.gain.exponentialRampToValueAtTime(0.001, now + 1.85);
+          pad.connect(pg).connect(this.ctx.destination);
+          pad.start(now); pad.stop(now + 1.9);
+        }
+      } else {
+        osc.type = mode === 'lava' ? 'sawtooth' : 'square';
+        flt.frequency.value = mode === 'lava' ? 780 : 340;
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(mode === 'lava' ? 0.032 : 0.026, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+        osc.frequency.setValueAtTime(freq, now);
+        osc.connect(flt).connect(g).connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.36);
+      }
+    }, 360);
   }
 }
 const sfx = new SoundEngine();
@@ -449,7 +522,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#8ec8ea');
 scene.fog = new THREE.FogExp2('#9bcce6', 0.0082);
 
-const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 420);
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 900);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -628,7 +701,8 @@ function block(x, y, z, w, h, d, matKey = 'rock', opts = {}) {
   if (opts.collide !== false) {
     boxes.push({
       box: new THREE.Box3().setFromCenterAndSize(V(x, y, z), V(w, h, d)),
-      matType: opts.matType || (matKey === 'ice' ? 'ice' : matKey === 'snow' ? 'snow' : matKey === 'wood' ? 'wood' : matKey === 'grass' ? 'grass' : 'rock')
+      matType: opts.matType || (matKey === 'ice' ? 'ice' : matKey === 'snow' ? 'snow' : matKey === 'wood' ? 'wood' : matKey === 'grass' ? 'grass' : 'rock'),
+      steepIce: Boolean(opts.steepIce)
     });
   }
   return mesh;
@@ -685,19 +759,66 @@ function addCheckpoint(idx, x, y, z, label) {
 }
 
 const POWER_INFO = {
-  speed: { label: 'TURBO ARMS', color: '#fbbf24', hex: 0xfbbf24, dur: 12 },
+  speed: { label: 'HAMBURGER BOOST', color: '#fbbf24', hex: 0xfbbf24, dur: 14 },
   jump: { label: 'GORILLA LEAP', color: '#34d399', hex: 0x34d399, dur: 12 },
-  magnet: { label: 'IRON GRIP', color: '#38bdf8', hex: 0x38bdf8, dur: 14 },
+  magnet: { label: 'ICE PICK GRIP', color: '#38bdf8', hex: 0x38bdf8, dur: 14 },
   feather: { label: 'CLOUD FEATHER', color: '#c084fc', hex: 0xc084fc, dur: 15 }
 };
+
+function buildBurgerMesh() {
+  const b = new THREE.Group();
+  const bunMat = new THREE.MeshStandardMaterial({ color: '#d99038', roughness: 0.72 });
+  const pattyMat = new THREE.MeshStandardMaterial({ color: '#4d2614', roughness: 0.9 });
+  const cheeseMat = new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.45 });
+  const lettuceMat = new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.78 });
+  const tomatoMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.35 });
+  const seedMat = new THREE.MeshBasicMaterial({ color: '#fef3c7' });
+
+  const botBun = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.39, 0.14, 14), bunMat);
+  botBun.position.y = -0.22;
+  b.add(botBun);
+
+  const patty = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.13, 14), pattyMat);
+  patty.position.y = -0.09;
+  b.add(patty);
+
+  const cheese = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.045, 0.68), cheeseMat);
+  cheese.position.y = -0.01;
+  cheese.rotation.y = Math.PI / 4;
+  b.add(cheese);
+
+  const tomato = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.06, 12), tomatoMat);
+  tomato.position.y = 0.04;
+  b.add(tomato);
+
+  const lettuce = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.43, 0.055, 10), lettuceMat);
+  lettuce.position.y = 0.10;
+  b.add(lettuce);
+
+  const topBun = new THREE.Mesh(new THREE.SphereGeometry(0.43, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), bunMat);
+  topBun.scale.set(1, 0.72, 1);
+  topBun.position.y = 0.12;
+  b.add(topBun);
+
+  // Sesame seeds on top bun
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.03, 5, 4), seedMat);
+    s.position.set(Math.cos(a) * 0.22, 0.34, Math.sin(a) * 0.22);
+    b.add(s);
+  }
+  return b;
+}
 
 function addPowerUp(type, x, y, z) {
   const info = POWER_INFO[type];
   const g = new THREE.Group();
-  const core = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.42, 1),
-    new THREE.MeshStandardMaterial({ color: info.color, emissive: info.color, emissiveIntensity: 0.75, roughness: 0.15, metalness: 0.4 })
-  );
+  const core = type === 'speed'
+    ? buildBurgerMesh()
+    : new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 1),
+        new THREE.MeshStandardMaterial({ color: info.color, emissive: info.color, emissiveIntensity: 0.75, roughness: 0.15, metalness: 0.4 })
+      );
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.68, 0.055, 8, 24),
     new THREE.MeshBasicMaterial({ color: info.color, transparent: true, opacity: 0.85 })
@@ -1024,6 +1145,90 @@ for (let i = 0; i < 6; i++) {
   animatedFlags.push(f);
 }
 
+// --- CAVE BUILDER (Walkable hollowed-out alpine rock/ice caverns!) ---
+function addCave(cx, baseY, cz, width, height, length, matKey = 'rockDark', crystalColor = '#38bdf8') {
+  // Floor
+  block(cx, baseY - 0.6, cz, width, 1.2, length, matKey, { matType: matKey === 'ice' ? 'ice' : 'rock' });
+  // Left & right thick cave walls
+  block(cx - width * 0.5, baseY + height * 0.5, cz, 2.2, height + 1.2, length, matKey);
+  block(cx + width * 0.5, baseY + height * 0.5, cz, 2.2, height + 1.2, length, matKey);
+  // Arched rock ceiling
+  block(cx, baseY + height + 0.6, cz, width + 2.4, 1.8, length + 0.6, matKey);
+
+  // Hanging stalactites & glowing mineral crystals inside
+  const stalMat = matKey === 'ice' ? MAT.ice : MAT.rockDark;
+  const crysMat = new THREE.MeshStandardMaterial({ color: crystalColor, emissive: crystalColor, emissiveIntensity: 1.1, roughness: 0.2 });
+  for (let i = 0; i < 6; i++) {
+    const sx = cx + (Math.sin(i * 2.3) * (width * 0.34));
+    const sz = cz - length * 0.38 + i * (length * 0.15);
+    const stal = new THREE.Mesh(new THREE.ConeGeometry(0.32 + (i % 2) * 0.14, 1.4 + (i % 3) * 0.45, 6), stalMat);
+    stal.rotation.x = Math.PI;
+    stal.position.set(sx, baseY + height - 0.6, sz);
+    scene.add(stal);
+
+    const crys = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), crysMat);
+    crys.position.set(cx + (i % 2 ? -1 : 1) * (width * 0.37), baseY + 1.1 + (i % 2) * 0.6, sz);
+    scene.add(crys);
+  }
+  // Warm ambient cave lantern light so caves look atmospheric, not pitch black
+  const cl = new THREE.PointLight(crystalColor, 1.8, length * 1.4);
+  cl.position.set(cx, baseY + height * 0.65, cz);
+  scene.add(cl);
+}
+
+// --- ZONE 6: ECHO CAVERNS & HIGH SWITCHBACKS (y: 92m -> 132m) ---
+// Walkable ramp out of the old 92m plaza into a huge hollowed-out rock cave!
+block(0, 93.4, -158.5, 9.5, 1.8, 7.5, 'rockDark');
+addCave(0, 94.3, -171.0, 10.5, 6.2, 18.0, 'rockDark', '#38bdf8');
+// Secret Hamburger speed boost inside Echo Caverns!
+addPowerUp('speed', 0, 95.8, -170.5);
+block(-4.2, 97.5, -182.5, 7.5, 2.2, 6.0, 'rock');
+block(3.5, 101.0, -187.5, 7.5, 2.4, 6.0, 'rockDark');
+block(-2.8, 105.0, -193.0, 7.5, 2.6, 6.0, 'snow');
+block(3.2, 109.2, -198.5, 7.5, 2.6, 6.0, 'rock');
+block(-2.0, 113.8, -204.0, 8.0, 2.6, 6.2, 'snow');
+block(2.8, 118.6, -209.5, 8.0, 2.6, 6.2, 'rockDark');
+block(0, 124.0, -216.0, 10.5, 2.8, 8.5, 'snow');
+block(0, 129.0, -224.0, 11.5, 3.0, 10.0, 'snow');
+addPowerUp('speed', -2.6, 132.1, -223.0);
+addCheckpoint(5, 0, 130.5, -225.2, 'Echo Caverns Rim');
+
+// --- ZONE 7: TWIN SHEER ICE WALLS (ICE PICKS REQUIRED!) (y: 132m -> 178m) ---
+// Towering vertical glacial cliff #1 (18m straight up! Marked steepIce: true)
+block(0, 140.0, -230.5, 9.0, 19.0, 2.2, 'ice', { matType: 'ice', steepIce: true });
+// Rest ledge mid-spire
+block(0, 150.0, -234.8, 10.5, 2.2, 7.2, 'snow');
+addPowerUp('jump', 2.4, 152.5, -234.5);
+// Glowing cyan sign indicator beacons flanking the ice wall base so players spot it easily
+[-4.6, 4.6].forEach(bx => {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 18.5, 8), new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.45 }));
+  m.position.set(bx, 140.0, -229.2);
+  scene.add(m);
+});
+// Towering vertical glacial cliff #2 (20m straight up! Marked steepIce: true)
+block(0, 161.0, -239.2, 8.8, 22.0, 2.2, 'ice', { matType: 'ice', steepIce: true });
+block(0, 173.0, -244.0, 11.5, 2.6, 8.5, 'snow');
+addCheckpoint(6, 0, 174.3, -245.0, 'Glacier Spire');
+
+// --- ZONE 8: STRATOSPHERE ICE CAVE & TRUE 220m SUMMIT (y: 178m -> 220m) ---
+addCave(0, 175.0, -256.5, 10.0, 6.2, 16.5, 'ice', '#c084fc');
+addPowerUp('speed', 0, 176.6, -256.0);
+addPowerUp('feather', 2.5, 176.6, -260.0);
+// Final cloud-piercing ridge ascent to 220m!
+block(-3.6, 180.5, -268.0, 7.2, 2.6, 6.0, 'snow');
+block(3.2, 186.0, -273.5, 7.2, 2.6, 6.0, 'rockDark');
+block(-2.4, 192.0, -279.0, 7.2, 2.8, 6.0, 'snow');
+block(2.6, 198.2, -284.5, 7.2, 2.8, 6.0, 'rock');
+block(-1.8, 204.6, -290.0, 7.4, 2.8, 6.2, 'snow');
+block(2.0, 211.0, -295.5, 7.4, 2.8, 6.2, 'snow');
+// True Summit Plaza at y = 220m!
+block(0, 218.6, -304.0, 15.0, 2.8, 12.5, 'snow');
+
+// Move true Summit Flag & Golden Sky Beacon to y = 220m!
+summitPole.position.set(0, 223.75, -304.0);
+summitFlag.position.set(1.65, 226.4, -304.0);
+beacon.position.set(0, 265, -304.0);
+
 // ============================================================
 // 6. VOLUMETRIC-FEEL DRIFTING CLOUDS & ATMOSPHERIC PARTICLES
 // ============================================================
@@ -1284,7 +1489,25 @@ function makeHandMesh(furMat, side = 'right') {
   aura.position.set(0, 0, -0.025);
   g.add(aura);
 
-  return { group: g, fingerPivots, thumbPivot, side, dir, aura };
+  // Equipable 3D Steel-and-Wood Alpine Ice Pick
+  const icePick = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.36, 0.032), new THREE.MeshStandardMaterial({ color: '#6b4226', roughness: 0.8 }));
+  shaft.position.set(0, -0.08, -0.06);
+  shaft.rotation.x = 0.25;
+  icePick.add(shaft);
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.22 });
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.032, 0.24), steelMat);
+  blade.position.set(0, -0.24, -0.14);
+  blade.rotation.x = 0.42;
+  icePick.add(blade);
+  const spike = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.09, 6), steelMat);
+  spike.rotation.x = -Math.PI / 2 - 0.35;
+  spike.position.set(0, -0.29, -0.25);
+  icePick.add(spike);
+  icePick.visible = false;
+  g.add(icePick);
+
+  return { group: g, fingerPivots, thumbPivot, side, dir, aura, icePick };
 }
 
 function animateHandPose(handMesh, gripping) {
@@ -1443,8 +1666,13 @@ function givePower(type) {
   const info = POWER_INFO[type];
   if (!info) return;
   activePower = { type, expiresAt: performance.now() + info.dur * 1000, duration: info.dur };
-  sfx.powerup();
-  showToast(`${info.label}! (${info.dur}s)`);
+  if (type === 'speed') {
+    sfx.chomp();
+    showToast(`YUM! HAMBURGER — SPEED BOOST! (${info.dur}s)`);
+  } else {
+    sfx.powerup();
+    showToast(`${info.label}! (${info.dur}s)`);
+  }
 }
 
 function getActivePowerType() {
@@ -1495,10 +1723,10 @@ function contact(p, r) {
   let closest = null;
   let bestDepth = -1;
   let bestMat = 'rock';
+  let bestSteep = false;
   for (let i = 0; i < boxes.length; i++) {
     const entry = boxes[i];
     const b = entry.box;
-    // Quick broadphase AABB reject
     if (p.x < b.min.x - r || p.x > b.max.x + r ||
         p.y < b.min.y - r || p.y > b.max.y + r ||
         p.z < b.min.z - r || p.z > b.max.z + r) continue;
@@ -1510,6 +1738,7 @@ function contact(p, r) {
     if (depth > bestDepth) {
       bestDepth = depth;
       bestMat = entry.matType;
+      bestSteep = Boolean(entry.steepIce);
       if (dist > 1e-4) {
         closest = q.add(p.clone().sub(q).setLength(r));
       } else {
@@ -1524,7 +1753,24 @@ function contact(p, r) {
       }
     }
   }
-  return closest ? { point: closest, matType: bestMat } : null;
+  return closest ? { point: closest, matType: bestMat, steepIce: bestSteep } : null;
+}
+
+// Ice Picks equipment state (required to climb steep vertical ice walls!)
+let icePicksEquipped = false;
+let pickHintCd = 0;
+function setIcePicks(on) {
+  icePicksEquipped = Boolean(on);
+  hands.forEach(h => { if (h.mesh && h.mesh.icePick) h.mesh.icePick.visible = icePicksEquipped; });
+  const btn = document.getElementById('btnPicks');
+  if (btn) {
+    btn.textContent = icePicksEquipped ? 'Picks ON (P)' : 'Picks Off (P)';
+    btn.style.background = icePicksEquipped ? '#0284c7' : '#334155';
+    btn.style.borderColor = icePicksEquipped ? '#7dd3fc' : '#64748b';
+  }
+  sfx.init();
+  sfx.icePick();
+  showToast(icePicksEquipped ? 'Ice Picks EQUIPPED! Climb steep ice walls!' : 'Ice Picks put away (Walk & Jump only)');
 }
 
 // Sub-stepped swept collision check to prevent hand tunneling on fast Gorilla Tag swings!
@@ -1592,18 +1838,18 @@ function moveVR(dt) {
     handleVRKeyPoke(target, h);
 
     const hit = sweptContact(h.prevTarget.lengthSq() > 0 ? h.prevTarget : target, target, grabRad);
-    if (hit || (h.grip && h.anchor)) {
-      if (!h.anchor && hit) {
+    // Walk & jump only on normal mountain! Only steep ice walls can be climbed — AND ONLY with Ice Picks!
+    const canClimbHit = hit && hit.steepIce && icePicksEquipped;
+    if (hit && hit.steepIce && !icePicksEquipped && performance.now() > pickHintCd) {
+      pickHintCd = performance.now() + 3000;
+      showToast('Too steep! Press P or X/Y to equip Ice Picks!');
+    }
+    if (canClimbHit || (h.grip && h.anchor && icePicksEquipped)) {
+      if (!h.anchor && canClimbHit) {
         h.anchor = hit.point;
-        h.onIce = hit.matType === 'ice';
-        const impact = clamp(vel.length() / 8, 0.2, 0.9);
-        sfx.grab(hit.matType, impact);
-        h.pad?.hapticActuators?.[0]?.pulse(0.45, 30);
-      }
-      // Ice gently slips unless holding grip or Iron Grip power-up is active
-      if (h.onIce && !h.grip && pwr !== 'magnet' && h.anchor) {
-        h.anchor.x += vel.x * dt * 0.25;
-        h.anchor.z += vel.z * dt * 0.25;
+        h.onIce = true;
+        sfx.icePick();
+        h.pad?.hapticActuators?.[0]?.pulse(0.55, 35);
       }
       deltaMove.add(h.anchor.clone().sub(target));
       anchoredCount++;
@@ -1628,7 +1874,7 @@ function moveVR(dt) {
     if (instantVel.y > 0) instantVel.y *= jumpMult;
     vel.lerp(instantVel, 0.4).clampLength(0, 9.2 * speedMult);
   } else {
-    vel.y -= 5.8 * gravMult * dt;
+    vel.y -= 9.8 * gravMult * dt;
     if (vel.y < -maxFall) vel.y = -maxFall;
     vel.clampLength(0, 20);
     deltaMove.copy(vel).multiplyScalar(dt);
@@ -1659,7 +1905,7 @@ function moveVR(dt) {
 function moveDesktop(dt) {
   const pwr = getActivePowerType();
   const speedMult = (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') ? 1.55 : 1.0) * (pwr === 'speed' ? 1.45 : 1.0);
-  const jumpVel = 10.4 * (pwr === 'jump' ? 1.32 : 1.0);
+  const jumpVel = 9.2 * (pwr === 'jump' ? 1.32 : 1.0);
   const gravMult = pwr === 'feather' ? 0.42 : pwr === 'jump' ? 0.72 : 1.0;
   const maxFall = pwr === 'feather' ? 4.2 : 18.0;
 
@@ -1684,8 +1930,22 @@ function moveDesktop(dt) {
     desktopOnGround = false;
     sfx.grab('rock', 0.45);
   }
-  vel.y -= 10.8 * gravMult * dt;
+  vel.y -= 18.5 * gravMult * dt;
   if (vel.y < -maxFall) vel.y = -maxFall;
+
+  // PC Explore Ice-Pick climbing on steep vertical ice walls!
+  if (icePicksEquipped) {
+    const probe = rig.position.clone().addScaledVector(fwd, 0.95);
+    const iceHit = contact(probe, 0.72);
+    if (iceHit && iceHit.steepIce) {
+      if (keysDown.has('KeyW') || keysDown.has('Space') || keysDown.has('ArrowUp')) {
+        vel.y = 6.2 * speedMult;
+        if (Math.random() < 0.08) sfx.icePick();
+      } else {
+        vel.y = Math.max(vel.y, -0.2);
+      }
+    }
+  }
 
   rig.position.addScaledVector(vel, dt);
   desktopOnGround = false;
@@ -1702,6 +1962,10 @@ function moveDesktop(dt) {
       if (norm.y > 0.55) desktopOnGround = true;
       const into = vel.dot(norm);
       if (into < 0) vel.addScaledVector(norm, -into);
+      if (hit.steepIce && !icePicksEquipped && performance.now() > pickHintCd) {
+        pickHintCd = performance.now() + 3000;
+        showToast('Too steep! Press P to equip Ice Picks!');
+      }
     }
   }
   // Hide local VR hand spheres in desktop explore mode
@@ -1742,18 +2006,18 @@ function checkWorldTriggers() {
     }
   }
 
-  // Summit celebration!
-  if (!summitReached && p.y >= SUMMIT_Y - 1.2 && p.distanceTo(V(0, 92, -152.5)) < 8.5) {
+  // Summit celebration at TRUE 220m SUMMIT!
+  if (!summitReached && p.y >= SUMMIT_Y - 1.5 && p.distanceTo(V(0, 220, -304.0)) < 10.5) {
     summitReached = true;
     const secs = Math.floor((performance.now() - climbStartTime) / 1000);
     const m = Math.floor(secs / 60), s = String(secs % 60).padStart(2, '0');
     sfx.summit();
-    triggerFireworks(V(0, 92, -152.5));
-    showToast(`SUMMIT REACHED IN ${m}:${s}!`);
+    triggerFireworks(V(0, 220, -304.0));
+    showToast(`TRUE 220m SUMMIT REACHED IN ${m}:${s}!`);
   }
 
   // Safe fall respawn (never get trapped in ravines!)
-  const minSafeY = currentCheckpoint > 0 ? Math.max(-18, spawnPos.y - 26) : -14;
+  const minSafeY = currentCheckpoint > 0 ? Math.max(-18, spawnPos.y - 28) : -14;
   if (rig.position.y < minSafeY) {
     resetToCheckpoint(false);
   }
@@ -1764,8 +2028,11 @@ function getZoneName(y) {
   if (y < 33.5) return 'Whispering Ravine';
   if (y < 53.5) return 'Redstone Cliffs';
   if (y < 73.5) return 'Glacier Ridge';
-  if (y < 90.0) return 'Crown Peak';
-  return 'SUMMIT!';
+  if (y < 92.5) return 'Crown Overlook';
+  if (y < 130.0) return 'Echo Caverns';
+  if (y < 173.0) return 'Twin Ice Spires';
+  if (y < 217.5) return 'Cloud Ice Cave';
+  return 'TRUE SUMMIT!';
 }
 
 // ============================================================
@@ -1971,6 +2238,12 @@ document.getElementById('btnMute').onclick = e => {
   sfx.muted = !sfx.muted;
   e.target.textContent = sfx.muted ? 'SFX Off' : 'SFX On';
 };
+document.getElementById('btnMusic').onclick = e => {
+  sfx.init();
+  sfx.musicMuted = !sfx.musicMuted;
+  e.target.textContent = sfx.musicMuted ? 'Music Off' : 'Music On';
+};
+document.getElementById('btnPicks').onclick = () => setIcePicks(!icePicksEquipped);
 
 // Enter VR
 document.getElementById('btnVR').onclick = async () => {
@@ -2035,10 +2308,289 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'KeyK') { toggleModal(true); return; }
+  if (e.code === 'KeyP') { setIcePicks(!icePicksEquipped); return; }
   if (e.code === 'KeyR' && desktopMode) { resetToCheckpoint(false); return; }
   keysDown.add(e.code);
 });
 addEventListener('keyup', e => keysDown.delete(e.code));
+
+// ============================================================
+// 11B. GAME MODES: CLASSIC / MONSTER ESCAPE / FLOOR IS LAVA
+// ============================================================
+let gameMode = 'classic'; // 'classic' | 'monsters' | 'lava'
+const modeBanner = document.getElementById('modeBanner');
+
+// --- FLOOR IS LAVA (Gorilla Tag-style rising molten magma!) ---
+const lavaTex = makeCanvasTex(256, (ctx, s) => {
+  ctx.fillStyle = '#5c0e06';
+  ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 60; i++) {
+    const x = Math.random() * s, y = Math.random() * s, r = 12 + Math.random() * 28;
+    const grd = ctx.createRadialGradient(x, y, 1, x, y, r);
+    grd.addColorStop(0, '#fef08a');
+    grd.addColorStop(0.35, '#ff7b00');
+    grd.addColorStop(0.75, '#b91c1c');
+    grd.addColorStop(1, 'rgba(60,8,4,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}, 8);
+
+const lavaMat = new THREE.MeshStandardMaterial({
+  map: lavaTex,
+  emissive: '#ff4500',
+  emissiveMap: lavaTex,
+  emissiveIntensity: 1.35,
+  roughness: 0.35,
+  metalness: 0.1
+});
+const lavaPlane = new THREE.Mesh(new THREE.PlaneGeometry(240, 260, 1, 1), lavaMat);
+lavaPlane.rotation.x = -Math.PI / 2;
+lavaPlane.position.set(0, -3.5, -75);
+lavaPlane.visible = false;
+scene.add(lavaPlane);
+
+const lavaLight = new THREE.PointLight('#ff5a00', 0, 90);
+lavaLight.position.set(0, 0, -60);
+scene.add(lavaLight);
+
+let lavaY = -3.5;
+let lavaPausedUntil = 0;
+const LAVA_BASE_SPEED = 0.78; // meters per second
+
+// --- MONSTER ESCAPE (Alpine Yetis / Mountain Beasts) ---
+const monsters = [];
+function createMonster(patrolA, patrolB, speed = 2.6, chaseRadius = 11.5) {
+  const g = new THREE.Group();
+  const fur = new THREE.MeshStandardMaterial({ color: '#1e1b2e', roughness: 0.92 });
+  const skin = new THREE.MeshStandardMaterial({ color: '#3b3355', roughness: 0.75 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff2233' });
+  const hornMat = new THREE.MeshStandardMaterial({ color: '#e2d9c8', roughness: 0.6 });
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.8, 1.05), fur);
+  torso.position.y = 1.65;
+  torso.castShadow = true;
+  g.add(torso);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.85, 0.88), fur);
+  head.position.set(0, 2.95, 0.08);
+  head.castShadow = true;
+  g.add(head);
+
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.32, 0.5), skin);
+  jaw.position.set(0, 2.66, 0.44);
+  g.add(jaw);
+
+  // Glowing red eyes
+  [-0.24, 0.24].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), eyeMat);
+    eye.position.set(ex, 3.04, 0.50);
+    g.add(eye);
+  });
+
+  // Curved monster horns
+  [-0.42, 0.42].forEach(hx => {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.58, 6), hornMat);
+    horn.position.set(hx, 3.48, 0.05);
+    horn.rotation.z = hx < 0 ? 0.48 : -0.48;
+    g.add(horn);
+  });
+
+  // Long swinging gorilla-monster arms
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.75, 0.42), fur);
+  armL.position.set(-0.98, 1.65, 0.12);
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.75, 0.42), fur);
+  armR.position.set(0.98, 1.65, 0.12);
+  g.add(armL, armR);
+
+  // Sturdy legs
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.95, 0.48), fur);
+  legL.position.set(-0.42, 0.48, 0);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.95, 0.48), fur);
+  legR.position.set(0.42, 0.48, 0);
+  g.add(legL, legR);
+
+  // Subtle ominous red ground aura
+  const aura = new THREE.Mesh(
+    new THREE.RingGeometry(1.15, 1.45, 24),
+    new THREE.MeshBasicMaterial({ color: '#ef4444', side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+  );
+  aura.rotation.x = -Math.PI / 2;
+  aura.position.y = 0.08;
+  g.add(aura);
+
+  g.position.copy(patrolA);
+  g.visible = false;
+  scene.add(g);
+
+  monsters.push({
+    g, armL, armR, legL, legR,
+    patrolA: patrolA.clone(),
+    patrolB: patrolB.clone(),
+    dir: 1,
+    t: 0,
+    speed,
+    chaseRadius,
+    roarCd: 0
+  });
+}
+
+// Place 5 patrolling monsters across the massive mountain!
+createMonster(V(-6, 0.0, -10.5), V(6, 0.0, -10.5), 2.8, 9.5);       // Zone 1 Base Foothills
+createMonster(V(-3.5, 16.0, -36.5), V(3.5, 16.0, -36.5), 3.1, 10.5); // Zone 1 Overlook
+createMonster(V(-4.0, 17.2, -52.5), V(4.0, 17.2, -52.5), 3.3, 11.0); // Zone 2 Ravine Rim
+createMonster(V(-3.8, 35.6, -85.5), V(3.8, 35.6, -85.5), 3.5, 11.5); // Zone 3 Redstone Cliffs
+createMonster(V(-3.5, 55.4, -114.2), V(3.5, 55.4, -114.2), 3.7, 12); // Zone 4 Glacier Ridge
+
+function playMonsterRoar() {
+  sfx.tone(120, 0.42, 'sawtooth', 0.14, 52);
+  setTimeout(() => sfx.tone(95, 0.35, 'square', 0.09, 44), 90);
+}
+
+function playLavaSizzle() {
+  sfx.grab('ice', 0.9);
+  sfx.tone(180, 0.32, 'sawtooth', 0.13, 70);
+}
+
+function setGameMode(mode) {
+  sfx.init();
+  gameMode = mode;
+  // Update button highlight
+  document.querySelectorAll('#modeRow button').forEach(btn => {
+    const active = btn.dataset.mode === mode;
+    btn.style.background = active ? (mode === 'lava' ? '#f97316' : mode === 'monsters' ? '#dc2626' : '#ffcf33') : 'rgba(255,255,255,0.08)';
+    btn.style.color = active ? (mode === 'classic' ? '#111827' : '#ffffff') : '#f1f5f9';
+    btn.style.borderColor = active ? '#ffffff' : 'rgba(148,163,184,0.28)';
+  });
+
+  // Toggle lava plane & monsters
+  lavaPlane.visible = mode === 'lava';
+  lavaLight.intensity = mode === 'lava' ? 2.4 : 0;
+  lavaY = mode === 'lava' ? Math.max(-3.5, spawnPos.y - 10) : -3.5;
+  lavaPlane.position.y = lavaY;
+  lavaPausedUntil = performance.now() + 2500;
+
+  monsters.forEach(m => {
+    m.g.visible = mode === 'monsters';
+    m.g.position.copy(m.patrolA);
+    m.t = 0;
+    m.dir = 1;
+  });
+
+  if (mode === 'classic') {
+    modeBanner.style.display = 'none';
+    showToast('Mode: Classic Climb');
+  } else if (mode === 'monsters') {
+    modeBanner.style.display = 'block';
+    modeBanner.textContent = 'MONSTER ESCAPE — Dodge the Alpine Beasts!';
+    modeBanner.style.background = 'rgba(127,29,29,0.82)';
+    modeBanner.style.borderColor = '#f87171';
+    playMonsterRoar();
+    showToast('Mode: MONSTER ESCAPE!');
+  } else if (mode === 'lava') {
+    modeBanner.style.display = 'block';
+    modeBanner.textContent = 'FLOOR IS LAVA — Climb fast!';
+    modeBanner.style.background = 'rgba(154,52,18,0.85)';
+    modeBanner.style.borderColor = '#fb923c';
+    showToast('Mode: FLOOR IS LAVA! Rising in 2.5s!');
+  }
+}
+
+document.querySelectorAll('#modeRow button').forEach(btn => {
+  btn.onclick = () => setGameMode(btn.dataset.mode);
+});
+
+function updateGameModes(dt, t) {
+  const inPlay = renderer.xr.isPresenting || desktopMode;
+  const playerP = camera.getWorldPosition(V());
+  const now = performance.now();
+
+  // FLOOR IS LAVA update
+  if (gameMode === 'lava') {
+    lavaTex.offset.x = (t * 0.00004) % 1;
+    lavaTex.offset.y = (t * 0.000025) % 1;
+    lavaMat.emissiveIntensity = 1.2 + Math.sin(t * 0.005) * 0.25;
+
+    if (now > lavaPausedUntil) {
+      lavaY += LAVA_BASE_SPEED * dt;
+      if (lavaY > SUMMIT_Y + 2) {
+        lavaY = -3.5;
+        lavaPausedUntil = now + 2000;
+        if (inPlay) showToast('Lava wave reset! Round 2!');
+      }
+    }
+    lavaPlane.position.y = lavaY;
+    lavaLight.position.set(playerP.x, lavaY + 3.5, playerP.z);
+
+    modeBanner.textContent = `LAVA HEIGHT: ${Math.max(0, lavaY).toFixed(1)} m  (YOU: ${Math.max(0, playerP.y).toFixed(1)} m)`;
+
+    if (inPlay && playerP.y < lavaY + 0.65) {
+      playLavaSizzle();
+      showToast('BURNED! Respawned above the lava!');
+      lavaY = Math.max(-3.5, spawnPos.y - 11);
+      lavaPlane.position.y = lavaY;
+      lavaPausedUntil = now + 2200;
+      resetToCheckpoint(false);
+    }
+  }
+
+  // MONSTER ESCAPE update
+  if (gameMode === 'monsters') {
+    let closestDist = 999;
+    for (const m of monsters) {
+      const dist = m.g.position.distanceTo(playerP);
+      if (dist < closestDist) closestDist = dist;
+
+      const chasing = inPlay && dist < m.chaseRadius && Math.abs(playerP.y - m.g.position.y) < 5.5;
+      if (chasing) {
+        const toP = V(playerP.x - m.g.position.x, 0, playerP.z - m.g.position.z);
+        const len = toP.length();
+        if (len > 0.1) {
+          toP.divideScalar(len);
+          m.g.position.x += toP.x * m.speed * 1.15 * dt;
+          m.g.position.z += toP.z * m.speed * 1.15 * dt;
+          m.g.rotation.y = Math.atan2(toP.x, toP.z);
+        }
+        if (m.roarCd < now) {
+          m.roarCd = now + 3800;
+          playMonsterRoar();
+        }
+      } else {
+        // Patrol back & forth between patrolA and patrolB
+        m.t += m.dir * dt * 0.42;
+        if (m.t >= 1) { m.t = 1; m.dir = -1; }
+        if (m.t <= 0) { m.t = 0; m.dir = 1; }
+        const target = V().lerpVectors(m.patrolA, m.patrolB, m.t);
+        const moveD = V().subVectors(target, m.g.position);
+        m.g.position.copy(target);
+        if (moveD.lengthSq() > 0.0001) m.g.rotation.y = Math.atan2(moveD.x, moveD.z);
+      }
+
+      // Lumbering monster arm & leg stride animation
+      const stride = t * (chasing ? 0.014 : 0.008);
+      m.armL.rotation.x = Math.sin(stride) * 0.65;
+      m.armR.rotation.x = -Math.sin(stride) * 0.65;
+      m.legL.rotation.x = -Math.sin(stride) * 0.5;
+      m.legR.rotation.x = Math.sin(stride) * 0.5;
+
+      // Caught check!
+      if (inPlay && dist < 1.95 && Math.abs(playerP.y - m.g.position.y) < 3.4) {
+        playMonsterRoar();
+        showToast('CAUGHT BY MONSTER! Respawned!');
+        resetToCheckpoint(false);
+        break;
+      }
+    }
+
+    if (inPlay && closestDist < 12) {
+      modeBanner.textContent = `DANGER! MONSTER NEARBY (${closestDist.toFixed(1)}m)`;
+    } else {
+      modeBanner.textContent = 'MONSTER ESCAPE — Dodge the Alpine Beasts!';
+    }
+  }
+}
 
 // ============================================================
 // 12. MAIN ANIMATION LOOP
@@ -2048,6 +2600,7 @@ let hudTick = 0;
 
 renderer.setAnimationLoop(t => {
   const dt = Math.min(clock.getDelta() || 0.016, 0.033);
+  updateGameModes(dt, t);
 
   if (renderer.xr.isPresenting) {
     moveVR(dt);
@@ -2162,7 +2715,7 @@ renderer.setAnimationLoop(t => {
     hudTick = t;
     document.getElementById('stAlt').textContent = `${alt.toFixed(1)} m`;
     document.getElementById('stZone').textContent = getZoneName(alt);
-    document.getElementById('stCp').textContent = `${currentCheckpoint} / 4`;
+    document.getElementById('stCp').textContent = `${currentCheckpoint} / 6`;
     const secs = Math.floor((performance.now() - climbStartTime) / 1000);
     document.getElementById('stTime').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
