@@ -524,9 +524,103 @@ const clouds = [];
 const checkpoints = []; // { idx, pos, ringMat, beam, activated, name }
 const powerups = []; // { id, type, pos, mesh, ring, active, respawnAt }
 
+// Deterministic 2D/3D fractal noise for realistic rock & alpine mountain sculpting
+function hash2(x, z) {
+  const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+function vnoise2(x, z) {
+  const ix = Math.floor(x), iz = Math.floor(z);
+  const fx = x - ix, fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+  const a = hash2(ix, iz), b = hash2(ix + 1, iz);
+  const c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+}
+function fbm2(x, z, octaves = 5) {
+  let val = 0, amp = 0.5, freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    val += vnoise2(x * freq, z * freq) * amp;
+    freq *= 2.04;
+    amp *= 0.48;
+  }
+  return val;
+}
+function ridged2(x, z, octaves = 5) {
+  let val = 0, amp = 0.52, freq = 1, weight = 1;
+  for (let i = 0; i < octaves; i++) {
+    let n = 1.0 - Math.abs(vnoise2(x * freq, z * freq) * 2.0 - 1.0);
+    n = n * n * weight;
+    weight = clamp(n * 1.6, 0.15, 1.0);
+    val += n * amp;
+    freq *= 2.12;
+    amp *= 0.48;
+  }
+  return val;
+}
+
+function makeSculptedRockGeo(w, h, d, wx, wy, wz, matKey) {
+  const segX = clamp(Math.round(w / 1.8), 2, 6);
+  const segY = clamp(Math.round(h / 1.4), 1, 5);
+  const segZ = clamp(Math.round(d / 1.8), 2, 6);
+  const geo = new THREE.BoxGeometry(w, h, d, segX, segY, segZ);
+  const pos = geo.attributes.position;
+  const cols = new Float32Array(pos.count * 3);
+  const isIce = matKey === 'ice';
+  const amp = isIce ? 0.12 : Math.min(0.42, Math.min(w, d) * 0.12);
+  const tmpC = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i), ly = pos.getY(i), lz = pos.getZ(i);
+    const gx = wx + lx, gy = wy + ly, gz = wz + lz;
+    const isTop = ly > h * 0.44;
+    const isBot = ly < -h * 0.44;
+
+    // Organic craggy rock face displacement (keep top mostly walkable!)
+    const n1 = fbm2(gx * 0.45 + gy * 0.25, gz * 0.45 - gy * 0.15, 3) - 0.5;
+    const n2 = fbm2(gx * 0.9 - gz * 0.3, gy * 0.9 + gz * 0.4, 2) - 0.5;
+    const dispX = (n1 * 1.4 + n2 * 0.6) * amp * (isTop ? 0.35 : 1.0);
+    const dispZ = (n2 * 1.4 - n1 * 0.6) * amp * (isTop ? 0.35 : 1.0);
+    const dispY = isTop ? n2 * 0.09 : isBot ? n1 * 0.16 : n2 * 0.18;
+
+    // Slightly taper bottom outward like natural rock buttresses
+    const flare = !isTop && h > 1.2 ? (0.5 - ly / h) * 0.14 : 0;
+    pos.setXYZ(i, lx + dispX + Math.sign(lx) * flare, ly + dispY, lz + dispZ + Math.sign(lz) * flare);
+
+    // Subtle vertex coloring: mossy low ledges, dark undersides, snow dust up high
+    const ao = isBot ? 0.72 : isTop ? 1.06 : 0.88 + n1 * 0.22;
+    if (matKey === 'redRock') tmpC.setRGB(0.95 * ao, 0.78 * ao, 0.70 * ao);
+    else if (matKey === 'snow') tmpC.setRGB(0.96 * ao, 0.98 * ao, 1.0);
+    else if (matKey === 'ice') tmpC.setRGB(0.84 * ao, 0.96 * ao, 1.0);
+    else tmpC.setRGB(0.92 * ao, 0.91 * ao, 0.88 * ao);
+
+    if (isTop && gy > 48 && !isIce) tmpC.lerp(new THREE.Color('#eef6ff'), 0.68);
+    else if (isTop && gy < 20 && matKey !== 'redRock') tmpC.lerp(new THREE.Color('#5a7a47'), 0.32);
+
+    cols[i * 3] = tmpC.r; cols[i * 3 + 1] = tmpC.g; cols[i * 3 + 2] = tmpC.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const SCULPTED_MATS = {};
+function getSculptedMat(matKey) {
+  if (!SCULPTED_MATS[matKey]) {
+    const base = MAT[matKey] || MAT.rock;
+    SCULPTED_MATS[matKey] = base.clone();
+    SCULPTED_MATS[matKey].vertexColors = true;
+  }
+  return SCULPTED_MATS[matKey];
+}
+
 function block(x, y, z, w, h, d, matKey = 'rock', opts = {}) {
-  const mat = typeof matKey === 'string' ? (MAT[matKey] || MAT.rock) : matKey;
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const sculptable = (matKey === 'rock' || matKey === 'rockDark' || matKey === 'redRock' || matKey === 'snow' || matKey === 'ice') && !opts.flat;
+  const geo = sculptable ? makeSculptedRockGeo(w, h, d, x, y, z, matKey) : new THREE.BoxGeometry(w, h, d);
+  const mat = typeof matKey === 'string'
+    ? (sculptable ? getSculptedMat(matKey) : (MAT[matKey] || MAT.rock))
+    : matKey;
+  const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, y, z);
   mesh.castShadow = opts.castShadow !== false;
   mesh.receiveShadow = opts.receiveShadow !== false;
@@ -627,18 +721,149 @@ function addBridgePlanks(p1, p2, count, width = 1.6, sag = 0.6) {
 
 // --- ZONE 1: EMERALD BASE CAMP & FOOTHILLS (y: 0 -> 16m) ---
 block(0, -1, 0, 180, 2, 180, 'grass', { matType: 'grass', castShadow: false });
-// Distant scenic alpine valley rim mountains (visual backdrop)
+// --- REALISTIC SCULPTED ALPINE MASSIF, 360° HORIZON RANGE & GLACIAL LAKE ---
+function buildTerrainMesh(geo, colorFn) {
+  geo.computeVertexNormals();
+  const pos = geo.attributes.position;
+  const nrm = geo.attributes.normal;
+  const cols = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ny = nrm.getY(i);
+    colorFn(c, x, y, z, ny);
+    cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const mat = new THREE.MeshStandardMaterial({
+    map: TEX.rock,
+    bumpMap: TEX.bump,
+    bumpScale: 0.35,
+    vertexColors: true,
+    roughness: 0.9,
+    metalness: 0.04
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+// 1) Continuous 360° sculpted alpine mountain ring (NO cones!)
+{
+  const segA = 128, segR = 20;
+  const ringGeo = new THREE.PlaneGeometry(1, 1, segA, segR);
+  const pos = ringGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) + 0.5;          // 0..1 around horizon
+    const v = 0.5 - pos.getY(i);          // 0 (inner valley) .. 1 (outer ridge peak)
+    const ang = u * Math.PI * 2;
+    const rad = 82 + v * 125;
+    const wx = Math.sin(ang) * rad;
+    const wz = Math.cos(ang) * rad - 74;
+    const ridge = ridged2(wx * 0.022 + 3.1, wz * 0.022 - 1.7, 5);
+    const detail = fbm2(wx * 0.055, wz * 0.055, 4);
+    const crestMask = Math.sin(clamp(v, 0, 1) * Math.PI * 0.85);
+    const wy = -3 + crestMask * (26 + ridge * 92 + detail * 28);
+    pos.setXYZ(i, wx, wy, wz);
+  }
+  buildTerrainMesh(ringGeo, (c, x, y, z, ny) => {
+    const slope = clamp(ny, 0, 1);
+    const noise = fbm2(x * 0.04, z * 0.04, 3);
+    if (y < 14 + noise * 8) {
+      c.set('#314f2d').lerp(new THREE.Color('#4d6b38'), clamp(y / 20, 0, 1)); // subalpine forest
+    } else if (y < 38 + noise * 12) {
+      c.set('#5e574f').lerp(new THREE.Color('#7a685b'), noise); // weathered granite
+    } else {
+      c.set('#545a64').lerp(new THREE.Color('#eef5fc'), clamp((slope - 0.36) * 2.6 + (y - 52) * 0.015, 0, 1));
+    }
+    const ao = 0.72 + slope * 0.32;
+    c.multiplyScalar(ao);
+  });
+}
+
+// 2) Monumental sculpted flanking massif cradling the climbing route (left & right ridges + back crown face!)
+function buildFlankMassif(side) {
+  const geo = new THREE.PlaneGeometry(66, 178, 30, 56);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i); // -33..33
+    const lz = pos.getZ(i); // -89..89
+    const wz = lz - 86;
+    const distFromRoute = side === 0 ? 0 : Math.abs(side * 12 - (side * 30 + lx));
+    // Progress up the mountain from z=-4 (0) -> z=-166 (1)
+    const climbT = clamp((-wz - 2) / 160, 0, 1);
+    // Keep inner edge tucked cleanly below/beside the climbing route so gaps stay wide open!
+    const edge = side === -1
+      ? clamp((-lx + 24) / 36, 0, 1) // rises outward to -X
+      : clamp((lx + 24) / 36, 0, 1); // rises outward to +X
+    const rNoise = ridged2((lx + side * 42) * 0.045, wz * 0.036, 5);
+    const fNoise = fbm2(lx * 0.08, wz * 0.08, 4);
+    const baseRise = climbT * 76;
+    const ridgeH = edge * (18 + rNoise * 56 + fNoise * 16);
+    const wy = -6 + baseRise * (0.42 + edge * 0.68) + ridgeH * (0.45 + climbT * 0.65);
+    const wx = side * 46 + lx;
+    pos.setXYZ(i, wx, wy, wz);
+  }
+  buildTerrainMesh(geo, (c, x, y, z, ny) => {
+    const slope = clamp(ny, 0, 1);
+    const strata = Math.sin(y * 0.45) * 0.06;
+    if (y < 16) {
+      c.set('#3d5f34').lerp(new THREE.Color('#6b6356'), clamp(1 - slope * 1.1, 0, 1));
+    } else if (y > 30 && y < 56) {
+      c.set('#8f5942').lerp(new THREE.Color('#5a463d'), clamp(1 - slope, 0, 1) * 0.7);
+    } else {
+      c.set('#5a5e66').lerp(new THREE.Color('#edf5ff'), clamp((y - 44) * 0.025 + (slope - 0.4) * 1.8, 0, 1));
+    }
+    c.offsetHSL(0, 0, strata);
+    c.multiplyScalar(0.75 + slope * 0.28);
+  });
+}
+buildFlankMassif(-1);
+buildFlankMassif(1);
+
+// Towering jagged backdrop spire behind Crown Peak (makes the summit look huge!)
+{
+  const backGeo = new THREE.PlaneGeometry(118, 62, 46, 28);
+  backGeo.rotateX(-Math.PI / 2);
+  const pos = backGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i), lz = pos.getZ(i);
+    const u = Math.abs(lx) / 59; // 0 at center
+    const v = (lz + 31) / 62;    // 0 far back .. 1 near summit
+    const r = ridged2(lx * 0.04 + 2.4, lz * 0.05 - 0.8, 5);
+    const wy = 42 + (1 - u * 0.72) * (24 + r * 68) + (1 - v) * 28;
+    pos.setXYZ(i, lx, wy, -184 + lz);
+  }
+  buildTerrainMesh(backGeo, (c, x, y, z, ny) => {
+    const slope = clamp(ny, 0, 1);
+    c.set('#4c5563').lerp(new THREE.Color('#f4f9ff'), clamp((slope - 0.28) * 2.4 + (y - 78) * 0.02, 0, 1));
+    c.multiplyScalar(0.78 + slope * 0.25);
+  });
+}
+
+// 3) Crystal-blue Glacial Alpine Tarn (reflective mountain lake at Base Camp)
+const lake = new THREE.Mesh(
+  new THREE.CircleGeometry(9.5, 36),
+  new THREE.MeshStandardMaterial({
+    color: '#2589bd',
+    roughness: 0.08,
+    metalness: 0.65,
+    transparent: true,
+    opacity: 0.86
+  })
+);
+lake.rotation.x = -Math.PI / 2;
+lake.position.set(-13.5, 0.06, 4.5);
+lake.receiveShadow = true;
+scene.add(lake);
+// Rocky shoreline pebbles around the tarn
 for (let i = 0; i < 16; i++) {
-  const ang = (i / 16) * Math.PI * 2;
-  const dist = 115 + (i % 3) * 24;
-  const h = 42 + (i * 19 % 58);
-  const r = 24 + (i % 4) * 9;
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), i % 2 ? MAT.rockDark : MAT.rock);
-  cone.position.set(Math.sin(ang) * dist, h * 0.42 - 6, Math.cos(ang) * dist - 18);
-  scene.add(cone);
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.42, h * 0.4, 7), MAT.snow);
-  cap.position.set(cone.position.x, cone.position.y + h * 0.3, cone.position.z);
-  scene.add(cap);
+  const a = (i / 16) * Math.PI * 2;
+  const rx = -13.5 + Math.cos(a) * (9.2 + Math.sin(i * 3) * 0.7);
+  const rz = 4.5 + Math.sin(a) * (9.2 + Math.cos(i * 2) * 0.7);
+  block(rx, 0.22, rz, 1.3 + (i % 3) * 0.45, 0.55, 1.1 + (i % 2) * 0.5, i % 2 ? 'rock' : 'rockDark', { collide: false });
 }
 
 // Base camp pine forest framing
